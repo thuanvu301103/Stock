@@ -185,3 +185,70 @@ $$IQR_{20, t} = Q_{3, 20, t} - Q_{1, 20, t}$$
 > *Technical Constraint:* A minimum of **20 consecutive sessions** of historical closing prices is required to compute the first valid $IQR_{20}$ value.
 
 ---
+
+## Money Flow Indicators
+
+### Money Flow Multiplier (MFM)
+
+The **Money Flow Multiplier** measures the position of the closing price relative to the high-low range for a specific period. It serves as a normalized weighting factor bounded between $-1$ and $+1$ to quantify buying or selling pressure within that single period.
+
+$$MFM = \frac{(Close - Low) - (High - Close)}{High - Low}$$
+
+* **$Close$**: Closing price of the period.
+* **$Low$**: Lowest price of the period.
+* **$High$**: Highest price of the period.
+
+*(Note: If $High = Low$, $MFM$ is set to $0$ to avoid division by zero).*
+
+Interpretation
+
+* **$MFM > 0$**: The closing price is in the upper half of the period's range, indicating buying pressure (accumulation). A value of $+1$ occurs when $Close = High$.
+* **$MFM < 0$**: The closing price is in the lower half of the period's range, indicating selling pressure (distribution). A value of $-1$ occurs when $Close = Low$.
+* **$MFM = 0$**: The closing price is at the exact midpoint of the high-low range.
+
+---
+
+### 2. Money Flow Volume (MFV)
+
+#### Definition & Purpose
+
+**Money Flow Volume** quantifies the amount of volume flowing into or out of a security during a single period by weighting the period's trading volume with the Money Flow Multiplier.
+
+#### Formula
+
+$$MFV = MFM \times Volume$$
+
+* **$Volume$**: Total trading volume for the period.
+
+#### Interpretation
+
+* **$MFV > 0$**: Positive money flow for the period; the magnitude depends on both the closing price position and total volume.
+* **$MFV < 0$**: Negative money flow for the period.
+
+---
+
+### 3. Accumulation/Distribution Line (A/D Line)
+
+#### Definition & Purpose
+
+The **Accumulation/Distribution Line** is a cumulative indicator that aggregates Money Flow Volume over time. Its primary purpose is to confirm price trends and identify potential reversals through divergences between price action and money flow.
+
+#### Formula
+
+$$A/D_t = A/D_{t-1} + MFV_t$$
+
+* **$A/D_t$**: Current period's Accumulation/Distribution Line value.
+* **$A/D_{t-1}$**: Previous period's Accumulation/Distribution Line value.
+* **$MFV_t$**: Current period's Money Flow Volume.
+
+*(Note: Because the A/D Line is cumulative, its absolute numerical value is arbitrary; analysts focus on its direction, slope, and trajectory).*
+
+#### Interpretation
+
+* **Trend Confirmation:**
+* An uptrend in price accompanied by a rising A/D Line confirms buying pressure.
+* A downtrend in price accompanied by a falling A/D Line confirms selling pressure.
+
+
+* **Bullish Divergence:** Price reaches lower lows while the A/D Line forms higher lows, indicating weakening selling pressure and potential upward reversal.
+* **Bearish Divergence:** Price reaches higher highs while the A/D Line forms lower highs, indicating weakening buying pressure and potential downward reversal.

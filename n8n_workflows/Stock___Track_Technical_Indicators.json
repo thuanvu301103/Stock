@@ -158,7 +158,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1600,
+        1720,
         200
       ]
     },
@@ -281,7 +281,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        1780,
+        1900,
         200
       ]
     },
@@ -294,7 +294,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1600,
+        1720,
         400
       ]
     },
@@ -326,7 +326,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        1780,
+        1900,
         400
       ]
     },
@@ -337,7 +337,7 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 2.1,
       "position": [
-        2000,
+        2120,
         380
       ]
     },
@@ -443,6 +443,45 @@
         -280,
         440
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\ninputData = inputDataCleaned;\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    if (Number(currentItem.window_padding) === 0) {\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          mfm: currentItem.mfm,\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "94d88819-e7d5-471d-a6c9-83aa737118e8",
+      "name": "Money Flow Indicators Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d27a09eb-c46e-4f10-a827-9fa50fed085a",
+      "name": "Merge4",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        -240
+      ]
     }
   ],
   "pinData": {},
@@ -520,6 +559,11 @@
             "node": "Portfolio Calculation",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Money Flow Indicators Calculation",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -594,9 +638,9 @@
       "main": [
         [
           {
-            "node": "Combine Calculation",
+            "node": "Merge4",
             "type": "main",
-            "index": 0
+            "index": 1
           }
         ]
       ]
@@ -738,17 +782,39 @@
           }
         ]
       ]
+    },
+    "Money Flow Indicators Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge4": {
+      "main": [
+        [
+          {
+            "node": "Combine Calculation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "saveExecutionProgress": false,
-    "saveManualExecutions": true,
+    "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner",
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none"
   },
-  "versionId": "823e2ae5-d779-4883-ad71-17884ef93b44",
+  "versionId": "1ca69cb3-f51f-495b-9a38-464e811026ba",
   "id": "5",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
