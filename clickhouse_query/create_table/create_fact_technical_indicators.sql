@@ -10,9 +10,13 @@ CREATE TABLE n8n_olap.fact_technical_indicators (
     --volume_iqr_p25 Float32,
     --volume_iqr_p75 Float32,
     --volume_rolling_iqr Float32,
+    sma_volume_20 Float32,
+    rvol Float32,
     signal_volume_outlier Float32,
     days_since_volume_outlier Float32,
     mfm Float32,
+    mfv Float32,
+    ad Float32,
     updated_at DateTime
 )
 ENGINE = ReplacingMergeTree(updated_at)

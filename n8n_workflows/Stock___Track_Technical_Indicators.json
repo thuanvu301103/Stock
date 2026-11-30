@@ -63,7 +63,7 @@
     },
     {
       "parameters": {
-        "batchSize": 200,
+        "batchSize": 500,
         "options": {
           "reset": false
         }
@@ -138,7 +138,7 @@
     },
     {
       "parameters": {
-        "jsCode": "smaArr = [];\nfor (const item of $input.first().json.data) {\n  if (item.window_padding == 1) continue;\n  calculatedItem = {\n    trade_date: item.trade_date,\n    symbol: item.stock_key,\n    sma_20: item.sum_close_20 / 20,\n    sma_50: item.sum_close_50 / 50,\n    sma_100: item.sum_close_100 / 100\n  }\n  smaArr.push(calculatedItem)\n}\n\nreturn smaArr;"
+        "jsCode": "const smaArr = [];\nconst rows = $input.first().json.data ?? [];\n\nfor (const item of rows) {\n  if (item.window_padding === 1) continue;\n\n  const smaVolume20 = item.sum_volume_20 / 20;\n  const rvol = smaVolume20 > 0 ? item.volume / smaVolume20 : null;\n\n  const calculatedItem = {\n    trade_date: item.trade_date,\n    symbol: item.stock_key,\n    sma_20: item.sum_close_20 / 20,\n    sma_50: item.sum_close_50 / 50,\n    sma_100: item.sum_close_100 / 100,\n    sma_volume_20: smaVolume20,\n    rvol: rvol\n  };\n\n  smaArr.push(calculatedItem);\n}\n\nreturn smaArr;"
       },
       "id": "7e62ed2d-28de-4245-8b5c-4440ed436879",
       "name": "SMA Calculation",
@@ -446,7 +446,7 @@
     },
     {
       "parameters": {
-        "jsCode": "let inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\ninputData = inputDataCleaned;\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    if (Number(currentItem.window_padding) === 0) {\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          mfm: currentItem.mfm,\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+        "jsCode": "let inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\ninputData = inputDataCleaned;\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  let prevAd = stockItems[0].ad;\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    if (Number(currentItem.window_padding) === 0) {\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          mfm: currentItem.mfm,\n          mfv: currentItem.mfv,\n          ad: prevAd + currentItem.mfv\n        }\n      });\n      prevAd = prevAd + currentItem.mfv;\n    } else {\n      prevAd = currentItem.ad\n    }\n  }\n}\n\nreturn outputItems;"
       },
       "id": "94d88819-e7d5-471d-a6c9-83aa737118e8",
       "name": "Money Flow Indicators Calculation",
@@ -814,7 +814,7 @@
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none"
   },
-  "versionId": "1ca69cb3-f51f-495b-9a38-464e811026ba",
+  "versionId": "ca85463f-35c5-45fe-9a83-167426696bf4",
   "id": "5",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
