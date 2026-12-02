@@ -145,6 +145,58 @@ $$RSI_{21, t} = 100 - \left( \frac{100}{1 + \frac{AG_{21, t}}{AL_{21, t}}} \righ
 
 > *Technical Constraint:* A minimum of **22 consecutive sessions** of historical closing prices (21 price change intervals) is required to compute the first valid $RSI_{21}$ value.
 
+## Log-Return Z-Score
+
+The **log-return Z-score** measures how far the current session's log return is from the mean log return over a rolling window, in standard-deviation units. It helps identify returns that are unusually large or small relative to recent history.
+
+### Log-Return
+
+Given closing prices $C_t$ and $C_{t-1}$, the log return at session $t$ is:
+
+$$r_t = \ln\left(\frac{C_t}{C_{t-1}}\right)$$
+
+### Z-Score Formula
+
+For a rolling window of $N$ log returns ending at session $t$:
+
+$$Z_{r,t} = \frac{r_t - \mu_{r,N,t}}{\sigma_{r,N,t}}$$
+
+Where:
+
+* $r_t$: The current session's log return.
+* $\mu_{r,N,t}$: The arithmetic mean of the log returns $\{r_{t-N+1}, \dots, r_t\}$.
+* $\sigma_{r,N,t}$: The standard deviation of those same $N$ log returns. The implementation must use a consistent convention (sample or population standard deviation).
+* $N$: The rolling-window size; $N = 20$ for the standard 20-session Z-score.
+
+### Arithmetic Mean Calculation
+
+$$\mu_{r,N,t} = \frac{1}{N}\sum_{i=0}^{N-1} r_{t-i}$$
+
+### Standard Deviation Calculation
+
+First calculate the squared deviations of each log return from the rolling mean. The standard deviation depends on whether the window is treated as a sample or as the entire population:
+
+**Population standard deviation:**
+
+$$\sigma_{r,N,t} = \sqrt{\frac{1}{N}\sum_{i=0}^{N-1}\left(r_{t-i} - \mu_{r,N,t}\right)^2}$$
+
+**Sample standard deviation:**
+
+$$s_{r,N,t} = \sqrt{\frac{1}{N-1}\sum_{i=0}^{N-1}\left(r_{t-i} - \mu_{r,N,t}\right)^2}$$
+
+Use the same convention consistently when calculating the Z-score. The sample formula requires $N \ge 2$.
+
+> *Technical Constraint:* Calculating the first valid $Z_{r,t}$ for $N = 20$ requires **21 consecutive closing prices**, which produce 20 log returns.
+
+### Interpretation
+
+* $Z_{r,t} = 0$: The current log return equals the rolling mean.
+* $Z_{r,t} > 0$: The current log return is above the rolling mean.
+* $Z_{r,t} < 0$: The current log return is below the rolling mean.
+* A large absolute value $|Z_{r,t}|$ indicates a return far from its recent average; it is a statistical signal, not by itself a buy or sell recommendation.
+
+If $\sigma_{r,N,t} = 0$, the Z-score formula is undefined and requires an explicit handling rule in the calculation pipeline.
+
 ## RVOL (Relative Volume)
 
 **Relative Volume (RVOL)** measures how today's trading volume compares with the average trading volume over a selected lookback window. It normalizes absolute volume so that activity can be compared across stocks with different trading scales.

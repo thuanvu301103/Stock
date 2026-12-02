@@ -7,6 +7,7 @@ CREATE TABLE n8n_olap.fact_technical_indicators (
     rsi_7 Float32,
     rsi_14 Float32,
     rsi_21 Float32,
+    z_score Float32,
     --volume_iqr_p25 Float32,
     --volume_iqr_p75 Float32,
     --volume_rolling_iqr Float32,
