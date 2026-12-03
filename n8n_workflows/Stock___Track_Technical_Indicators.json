@@ -146,7 +146,7 @@
       "typeVersion": 1,
       "position": [
         1040,
-        20
+        40
       ]
     },
     {
@@ -224,7 +224,7 @@
       "typeVersion": 1,
       "position": [
         1040,
-        -180
+        -120
       ]
     },
     {
@@ -249,8 +249,8 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 2.1,
       "position": [
-        1420,
-        -60
+        1320,
+        -40
       ]
     },
     {
@@ -454,7 +454,7 @@
       "typeVersion": 1,
       "position": [
         1040,
-        -380
+        -280
       ]
     },
     {
@@ -479,8 +479,47 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 2.1,
       "position": [
-        1580,
-        -240
+        1380,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Computes the rolling Z-score of the latest log return over a window of size N.\n *\n * @param {number[]} logReturns - Chronological array of valid finite log returns.\n * @param {number} windowSize - Rolling window length N (default: 20).\n * @param {boolean} useSampleStd - True for sample standard deviation (N - 1), false for population (N).\n * @returns {number|null} Z-score value or null when window is incomplete or variance is invalid.\n */\nfunction calculateLogReturnZScore(logReturns, windowSize = 20, useSampleStd = false) {\n  if (!Array.isArray(logReturns) || windowSize < 1) {\n    return null;\n  }\n  if (useSampleStd && windowSize < 2) {\n    return null;\n  }\n  if (logReturns.length < windowSize) {\n    return null;\n  }\n\n  const windowSlice = logReturns.slice(-windowSize);\n  const currentLogReturn = windowSlice[windowSlice.length - 1];\n\n  let sum = 0;\n  for (let i = 0; i < windowSlice.length; i++) {\n    sum += windowSlice[i];\n  }\n  const mean = sum / windowSize;\n\n  let squaredDiffSum = 0;\n  for (let i = 0; i < windowSlice.length; i++) {\n    const diff = windowSlice[i] - mean;\n    squaredDiffSum += diff * diff;\n  }\n\n  const denominator = useSampleStd ? windowSize - 1 : windowSize;\n  const variance = squaredDiffSum / denominator;\n  const stdDev = Math.sqrt(variance);\n\n  if (!Number.isFinite(stdDev) || stdDev === 0) {\n    return null;\n  }\n\n  return (currentLogReturn - mean) / stdDev;\n}\n\nconst WINDOW_SIZE = 20;\nconst USE_SAMPLE_STD = false;\n\nlet inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputDataCleaned) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n  \n  const validLogReturns = [];\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    const rawLogReturn = Number(currentItem.log_return);\n    const hasValidLogReturn =\n      currentItem.log_return !== null &&\n      currentItem.log_return !== undefined &&\n      Number.isFinite(rawLogReturn);\n\n    if (hasValidLogReturn) {\n      validLogReturns.push(rawLogReturn);\n    }\n\n    const logReturnZScore20 = hasValidLogReturn\n      ? calculateLogReturnZScore(validLogReturns, WINDOW_SIZE, USE_SAMPLE_STD)\n      : null;\n\n    if (Number(currentItem.window_padding) === 0) {\n\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          log_return: hasValidLogReturn ? rawLogReturn : null,\n          z_score: logReturnZScore20\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "be648b29-4a4b-423d-a707-c31f9bfbc785",
+      "name": "Z-score Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d831b7ff-f3e6-4944-a9b0-a6ec3b4fe524",
+      "name": "Merge5",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1460,
+        -360
       ]
     }
   ],
@@ -562,6 +601,11 @@
           },
           {
             "node": "Money Flow Indicators Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Z-score Calculation",
             "type": "main",
             "index": 0
           }
@@ -798,6 +842,28 @@
       "main": [
         [
           {
+            "node": "Merge5",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Z-score Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge5": {
+      "main": [
+        [
+          {
             "node": "Combine Calculation",
             "type": "main",
             "index": 0
@@ -814,7 +880,7 @@
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "none"
   },
-  "versionId": "ca85463f-35c5-45fe-9a83-167426696bf4",
+  "versionId": "04882a7c-127e-4bce-974f-e2bd574d1436",
   "id": "5",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
