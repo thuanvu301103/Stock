@@ -1,1 +1,2 @@
 OPTIMIZE TABLE n8n_olap.fact_technical_indicators FINAL;
+OPTIMIZE TABLE n8n_olap.fact_market_flow_indicators FINAL;
