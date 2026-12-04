@@ -8,8 +8,8 @@ WITH sma_ad_data AS (
 ),
 base_data AS (
     SELECT
-        symbol,
-        trade_date,
+        t.symbol AS symbol,
+        t.trade_date AS trade_date,
         sma_20,
         sma_50,
         sma_100,
@@ -40,13 +40,13 @@ base_data AS (
 
         -- Rolling 20-session high and low boundaries
         max(p.high) OVER (
-            PARTITION BY symbol
-            ORDER BY trade_date ASC
+            PARTITION BY t.symbol
+            ORDER BY t.trade_date ASC
             ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
         ) AS high_20,
         min(p.low) OVER (
-            PARTITION BY symbol
-            ORDER BY trade_date ASC
+            PARTITION BY t.symbol
+            ORDER BY t.trade_date ASC
             ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
         ) AS low_20,
 
@@ -54,14 +54,14 @@ base_data AS (
         sma_14_ad,
         lagInFrame(sma_14_ad, 5) OVER w AS sma_14_ad_lag_5
     
-    FROM n8n_olap.fact_technical_indicators FINAL AS t
-    INNER JOIN n8n_olap.fact_stock_prices FINAL AS p
+    FROM n8n_olap.fact_technical_indicators AS t FINAL
+    INNER JOIN n8n_olap.fact_stock_prices AS p FINAL
         ON t.symbol = p.symbol AND t.trade_date = p.trade_date
     INNER JOIN sma_ad_data AS a
         ON t.symbol = a.symbol AND t.trade_date = a.trade_date
     WINDOW w AS (
-        PARTITION BY symbol
-        ORDER BY trade_date ASC
+        PARTITION BY t.symbol
+        ORDER BY t.trade_date ASC
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
     )
 )

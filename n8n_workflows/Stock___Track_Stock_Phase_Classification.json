@@ -1,0 +1,507 @@
+{
+  "name": "Stock___Track_Stock_Phase_Classification",
+  "nodes": [
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "start_date",
+              "value": "={{$json.query?.start_date ?? $now.toFormat('yyyy-MM-dd')}}"
+            },
+            {
+              "name": "end_date",
+              "value": "={{$json.query?.end_date ?? $now.toFormat('yyyy-MM-dd')}}"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "id": "f4616701-100b-4b5f-8ae1-de5ad4e04471",
+      "name": "Set time range",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "SELECT stock_key FROM n8n_olap.dim_stock ORDER BY stock_key FORMAT JSON",
+        "options": {}
+      },
+      "id": "5ed41711-9a60-4351-9a56-af2ae62b28d1",
+      "name": "Get all Stock symbols",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -280,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 500,
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "f28e0302-25b0-46c8-99d1-1f04cbfdb5c9",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        300,
+        140
+      ],
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json;\n\nconst startDate = payload.start_date;\nconst endDate = payload.end_date;\nconst stockArr = payload.data || [];\n\nreturn stockArr.map(item => ({\n  json: {\n    stock_key: item.stock_key,\n    start_date: startDate,\n    end_date: endDate\n  }\n}));"
+      },
+      "id": "6e83fc4d-f3d3-4371-bd80-8bcb5e847317",
+      "name": "Format stocks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        120,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let stockArr = [];\nlet stockStr = \"\";\nfor (const item of $input.all()) {\n  stockArr.push(item.json[\"stock_key\"]);\n  stockStr = stockArr.map(x => \"'\" + x + \"'\").join(\",\");\n}\n\nconst startDate = items[0].json.start_date;\nconst endDate = items[0].json.end_date;\n\nreturn [{ \n  start_date: startDate,\n  end_date: endDate,\n  stock_keys: stockArr,\n  stock_keys_str: stockStr \n}];"
+      },
+      "id": "d7624b81-d789-4b78-9423-e4e37a81828c",
+      "name": "Combine Stock symbol",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        480,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "track-stock-phase-classification",
+        "responseMode": "lastNode",
+        "responseData": "noData",
+        "options": {}
+      },
+      "id": "64a588a9-54c9-4a7e-8245-50ab804f2f17",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        220
+      ],
+      "webhookId": "d98b8b17-e453-42e1-a014-e5df70b5a629"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "5928f755-3386-4963-a400-eaf67c94f434",
+      "name": "Merge3",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        -60,
+        140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "04e7036e-3082-4ef1-adf2-8b53961c7c8a",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {};"
+      },
+      "id": "a0db179e-0da4-4e59-8c63-645db6473a8d",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        480,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.query.stocks != undefined}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "df5d6cf5-e13d-475e-bb81-ca22730a182a",
+      "name": "IF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stocksStr = $input.first().json.query.stocks;\n\nconst stocksArray = stocksStr\n  .split(',')\n  .map(s => ({ \"stock_key\": s.trim()}))\n  .filter(Boolean);\n\nreturn {\n  json: {\n    data: stocksArray\n  }\n};\n\n"
+      },
+      "id": "8584dfb3-6264-4d55-b49d-7663e62d821d",
+      "name": "Parse Stock symbols",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT * FROM n8n_olap.v_stock_phase_context\nWHERE trade_date >= '{{ $json.start_date }}' \nAND trade_date <= '{{ $json.end_date }}'\nAND symbol IN ('{{ $json.stock_keys.join(\"','\") }}')\nFORMAT JSON",
+        "options": {}
+      },
+      "id": "c3a0f402-2e14-44b9-b11e-4c5b576d6b37",
+      "name": "Get Stock Phase context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        680,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\n\nconst stockPhaseRules = [\n  {\n    \"code\": \"PHASE_1\",\n    \"priority\": 1,\n    \"state\": \"Accumulation\",\n    \"description\": \"Price consolidates sideways within a tight range following a downtrend, while rising A/D Line slope or bullish divergence signals institutional buying\",\n    \"condition\": {\n      \"operator\": \"AND\",\n      \"operands\": [\n        {\n          \"operator\": \"<\",\n          \"operands\": [\n            { \"field\": \"range_20\" },\n            { \"value\": 0.12 }\n          ]\n        },\n        {\n          \"operator\": \">=\",\n          \"operands\": [\n            { \"field\": \"sma_20_slope_k5_pct\" },\n            { \"value\": -0.015 }\n          ]\n        },\n        {\n          \"operator\": \"<=\",\n          \"operands\": [\n            { \"field\": \"sma_20_slope_k5_pct\" },\n            { \"value\": 0.015 }\n          ]\n        },\n        {\n          \"operator\": \">\",\n          \"operands\": [\n            { \"field\": \"sma_14_ad_slope_k5\" },\n            { \"value\": 0 }\n          ]\n        },\n        {\n          \"operator\": \"<\",\n          \"operands\": [\n            { \"field\": \"rvol_contract\" },\n            { \"value\": 0.85 }\n          ]\n        }\n      ]\n    }\n  }\n];\n\nreturn inputItems.map(item => {\n  return {\n    json: {\n      ...item.json,\n      stock_phase_rules: stockPhaseRules\n    }\n  };\n});"
+      },
+      "id": "c5215c12-1330-4df6-a4ac-1a41f11f61de",
+      "name": "Set Stock Phase rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        880,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=INSERT INTO n8n_olap.fact_stock_phase_histories FORMAT JSONEachRow  \n{{ $json.body }}",
+        "options": {}
+      },
+      "id": "ebd7aac6-d855-4e93-a31c-8a89b4c04346",
+      "name": "Insert for record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1460,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "class PhaseClassifyEngine {\n\n    constructor(ruleDefinitions) {\n        this.phaseRules = ruleDefinitions.sort((a, b) => a.priority - b.priority);\n        this.phaseCodeMap = new Map(this.phaseRules.map(rule => [rule.regime_code, rule]));\n    }\n\n    /**\n     * Resolves a single operand node (can be a field reference, a static value, or a nested operation).\n     * @param {Object} operandNode \n     * @param {Object} context \n     * @returns {any}\n     */\n    resolveOperand(operandNode, context) {\n        if ('field' in operandNode) {\n            return context[operandNode.field];\n        }\n        if ('value' in operandNode) {\n            return operandNode.value;\n        }\n        if ('operator' in operandNode) {\n            // It's a nested mathematical or logical expression node\n            return this.evaluateNode(operandNode, context);\n        }\n        return undefined;\n    }\n\n    /**\n     * Recursively evaluates any AST node (logical operators, comparison operators, or arithmetic operations).\n     * @param {Object} node \n     * @param {Object} context \n     * @returns {any}\n     */\n    evaluateNode(node, context) {\n        if (!node || !node.operator) return false;\n\n        const op = node.operator.toUpperCase();\n        const operands = node.operands || [];\n\n        // Handle logical operators\n        if (op === \"AND\") {\n            return operands.every(subNode => this.evaluateNode(subNode, context));\n        }\n        if (op === \"OR\") {\n            return operands.some(subNode => this.evaluateNode(subNode, context));\n        }\n        if (op === \"NOT\") {\n            return !this.evaluateNode(operands[0], context);\n        }\n\n        // Handle arithmetic operators (when evaluation is used inside an expression)\n        if (op === \"+\") {\n            return this.resolveOperand(operands[0], context) + this.resolveOperand(operands[1], context);\n        }\n        if (op === \"-\") {\n            return this.resolveOperand(operands[0], context) - this.resolveOperand(operands[1], context);\n        }\n        if (op === \"*\") {\n            return this.resolveOperand(operands[0], context) * this.resolveOperand(operands[1], context);\n        }\n        if (op === \"/\") {\n            const denominator = this.resolveOperand(operands[1], context);\n            return denominator === 0 ? 0 : this.resolveOperand(operands[0], context) / denominator;\n        }\n\n        // Handle comparison and special operators (Leaf comparisons)\n        const leftVal = this.resolveOperand(operands[0], context);\n        const rightVal = operands[1] ? this.resolveOperand(operands[1], context) : undefined;\n\n        switch (op) {\n            case \">\":\n                return leftVal > rightVal;\n            case \">=\":\n                return leftVal >= rightVal;\n            case \"<\":\n                return leftVal < rightVal;\n            case \"<=\":\n                return leftVal <= rightVal;\n            case \"==\":\n                return leftVal === rightVal;\n            case \"!=\":\n                return leftVal !== rightVal;\n            case \"ABS_APPROX\": {\n                // operands[0] = field, operands[1] = target, operands[2] = tolerance\n                const target = this.resolveOperand(operands[1], context);\n                const tolerance = this.resolveOperand(operands[2], context);\n                return Math.abs(leftVal - target) <= tolerance;\n            }\n            default:\n                return false;\n        }\n    }\n\n    /**\n     * Determines stock phase by executing the ordered priority rule list.\n     * @param {Object} context \n     * @returns {string}\n     */\n    determineStockPhase(context) {\n        for (const rule of this.phaseRules) {\n            if (this.evaluateNode(rule.condition, context)) {\n                return {\n                  \"code\": rule.code,\n                  \"state\": rule.state,\n                  \"description\": rule.description,\n                  \"conditions\": rule.condition,\n                };\n            }\n        }\n\n        return {\n          \"code\": \"UNCLASSIFIED\",\n          \"state\": \"Unclassified\",\n          \"description\": \"No rule matched\",\n          \"conditions\": \"\"\n        };\n    }  \n}\n\ninput = $input.first()?.json\n\nconst engine = new PhaseClassifyEngine(\n  input.stock_phase_rules\n);\n\nclassifiedResults = []\n\nfor (const context of input.data) {\n    result = engine.determineStockPhase(context);\n    result.symbol = context.symbol;\n    result.time = context.trade_date;\n    classifiedResults.push(result);\n}\n\nreturn classifiedResults.map(res => {\n    return {\n        json: {\n            ...res\n        }\n    };\n});"
+      },
+      "id": "8e336969-d74e-4aa0-959e-05b951c12f8c",
+      "name": "Stock Phase Classify Engine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      body: items\n        .map(item => JSON.stringify(item.json))\n        .join('\\n')\n    }\n  }\n];\n"
+      },
+      "id": "c487aaa8-3384-45bc-87f3-a0ed5be93403",
+      "name": "Format",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        120
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get all Stock symbols": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [
+          {
+            "node": "Combine Stock symbol",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Stock symbol": {
+      "main": [
+        [
+          {
+            "node": "Get Stock Phase context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set time range": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set time range",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge3": {
+      "main": [
+        [
+          {
+            "node": "Format stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set time range",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get all Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF": {
+      "main": [
+        [
+          {
+            "node": "Parse Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get all Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Stock symbols": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Format stocks": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock Phase context": {
+      "main": [
+        [
+          {
+            "node": "Set Stock Phase rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stock Phase Classify Engine": {
+      "main": [
+        [
+          {
+            "node": "Format",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format": {
+      "main": [
+        [
+          {
+            "node": "Insert for record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert for record": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Stock Phase rules": {
+      "main": [
+        [
+          {
+            "node": "Stock Phase Classify Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "versionId": "32f674bd-7d88-4fdc-9b9f-604949de0e51",
+  "id": "23",
+  "meta": {
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+  },
+  "tags": []
+}

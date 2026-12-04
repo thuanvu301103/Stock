@@ -7,7 +7,7 @@ WITH rvol_data AS (
         lagInFrame(p.close, 1) OVER w AS close_lag_1,
         t.rvol
     FROM n8n_olap.fact_stock_prices AS p
-    INNER JOIN n8n_olap.fact_technical_indicators FINAL AS t
+    INNER JOIN n8n_olap.fact_technical_indicators AS t FINAL
         ON t.symbol = p.symbol
        AND t.trade_date = p.trade_date
     WINDOW w AS (
@@ -39,15 +39,21 @@ rolling_rvol AS (
     )
 )
 SELECT
-    symbol,
-    trade_date,
-    close_price,
-    rvol,
-    rvol_down_20,
-    rvol_non_down_20,
-    rvol_down_20 / nullIf(rvol_non_down_20, 0) AS rvol_contract
-FROM rolling_rvol
+    r.symbol AS symbol,
+    r.trade_date AS trade_date,
+    r.close_price AS close_price,
+    d.range_20 AS range_20,
+    d.sma_20_slope_k5_pct AS sma_20_slope_k5_pct,
+    d.sma_14_ad_slope_k5 AS sma_14_ad_slope_k5,
+    --rvol,
+    --rvol_down_20,
+    --rvol_non_down_20,
+    r.rvol_down_20 / nullIf(r.rvol_non_down_20, 0) AS rvol_contract
+FROM rolling_rvol AS r
+INNER JOIN n8n_olap.v_derived_metrics AS d
+    ON d.symbol = r.symbol
+   AND d.trade_date = r.trade_date
 WHERE
-    session_count_20 = 20
-    AND down_session_count_20 > 0
-    AND non_down_session_count_20 > 0;
+    r.session_count_20 = 20
+    AND r.down_session_count_20 > 0
+    AND r.non_down_session_count_20 > 0;
