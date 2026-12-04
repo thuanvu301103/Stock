@@ -37,3 +37,24 @@ $$P_{\text{buy}, t} = \begin{cases} S1_t & \text{if } \text{Trend}_t = \text{Upt
 The quantitative entry signal $\text{BuySignal}_t \in \{0, 1, 2\}$ at session $t$ is defined as:
 
 $$\text{BuySignal}_t = \begin{cases} 2 & \text{if } \text{Low}_t \le S2_t \quad (\text{High Yield Buy Zone}) \\ 1 & \text{if } S2_t < \text{Low}_t \le S1_t \quad (\text{Optimal Buy Zone}) \\ 0 & \text{if } \text{Low}_t > S1_t \quad (\text{No Buy Zone}) \end{cases}$$
+
+---
+
+## Normalized 20-Session Price Range (`range_20`)
+
+Measures the width of the price range over the 20-session rolling window at session $t$, normalized by the current closing price:
+
+$$\text{High}_{20,t} = \max(\text{High}_{t-19}, \text{High}_{t-18}, \dots, \text{High}_{t})$$
+
+$$\text{Low}_{20,t} = \min(\text{Low}_{t-19}, \text{Low}_{t-18}, \dots, \text{Low}_{t})$$
+
+$$\text{range}_{20,t} = \frac{\text{High}_{20,t} - \text{Low}_{20,t}}{\text{Close}_t}$$
+
+If $\text{Close}_t = 0$, `range_20` is `NULL` to avoid division by zero.
+
+### Interpretation
+
+* `range_20` is dimensionless and expresses the 20-session price range as a fraction of the current closing price.
+* For example, `range_20 = 0.15` means the rolling high-low range is approximately $15\%$ of the current close.
+* A higher value indicates a wider 20-session price range and generally greater price dispersion or volatility.
+* A lower value indicates a narrower 20-session price range and generally lower recent price dispersion.
