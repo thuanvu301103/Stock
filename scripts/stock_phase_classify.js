@@ -247,132 +247,155 @@ const stockPhaseRules = [
         }
       ]
     }
+  },
+  {
+    "code": "PHASE_2",
+    "priority": 2,
+    "state": "Markup",
+    "description": "Confirmed uptrend following a high-volume resistance breakout, with aligned upward A/D momentum",
+    "condition": {
+      "operator": "AND",
+      "operands": [
+        {
+          "operator": ">=",
+          "operands": [
+            { "field": "close" },
+            { "field": "sma_20" }
+          ]
+        },
+        {
+          "operator": ">=",
+          "operands": [
+            { "field": "sma_20" },
+            { "field": "sma_50" }
+          ]
+        },
+        {
+          "operator": ">",
+          "operands": [
+            { "field": "sma_20_slope_k5_pct" },
+            { "value": 0.015 }
+          ]
+        },
+        {
+          "operator": ">",
+          "operands": [
+            { "field": "sma_14_ad_slope_k5" },
+            { "value": 0 }
+          ]
+        },
+        {
+          "operator": "==",
+          "operands": [
+            { "field": "is_new_high_20" },
+            { "value": 1 }
+          ]
+        },
+        {
+          "operator": ">",
+          "operands": [
+            { "field": "rvol" },
+            { "value": 1.5 }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "code": "PHASE_3",
+    "priority": 3,
+    "state": "Distribution",
+    "description": "Wide price range and a flat SMA 20 slope with declining A/D and frequent high-volume selling pressure",
+    "condition": {
+      "operator": "AND",
+      "operands": [
+        {
+          "operator": ">=",
+          "operands": [
+            { "field": "range_20" },
+            { "value": 0.12 }
+          ]
+        },
+        {
+          "operator": ">=",
+          "operands": [
+            { "field": "sma_20_slope_k5_pct" },
+            { "value": -0.015 }
+          ]
+        },
+        {
+          "operator": "<=",
+          "operands": [
+            { "field": "sma_20_slope_k5_pct" },
+            { "value": 0.015 }
+          ]
+        },
+        {
+          "operator": "<",
+          "operands": [
+            { "field": "sma_14_ad_slope_k5" },
+            { "value": 0 }
+          ]
+        },
+        {
+          "operator": ">=",
+          "operands": [
+            { "field": "mfm_rvol_condition_ratio_20" },
+            { "value": 0.2 }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "code": "PHASE_4",
+    "priority": 4,
+    "state": "Markdown",
+    "description": "Price below the SMA 20 and SMA 50 with declining SMA 20 and A/D momentum, confirmed by high-volume down sessions",
+    "condition": {
+      "operator": "AND",
+      "operands": [
+        {
+          "operator": "<",
+          "operands": [
+            { "field": "close" },
+            { "field": "sma_20" }
+          ]
+        },
+        {
+          "operator": "<",
+          "operands": [
+            { "field": "sma_20" },
+            { "field": "sma_50" }
+          ]
+        },
+        {
+          "operator": "<",
+          "operands": [
+            { "field": "sma_20_slope_k5_pct" },
+            { "value": -0.015 }
+          ]
+        },
+        {
+          "operator": "<",
+          "operands": [
+            { "field": "ad_slope_20" },
+            { "value": 0 }
+          ]
+        },
+        {
+          "operator": "==",
+          "operands": [
+            { "field": "is_high_rvol_down_session" },
+            { "value": 1 }
+          ]
+        }
+      ]
+    }
   }
 ];
 
-// Define the allocation matrix for each regime
-const allocationMatrix = [
-    {
-      "regime_code": "REGIME_1",
-      "allocation": {
-        "w_stock": 80,
-        "w_cash": 20,
-        "w_vn30/w_stock": 40,
-        "w_midcap/w_stock": 60
-      }
-    },
-    {
-      "regime_code": "REGIME_2",
-      "allocation": {
-        "w_stock": 50,
-        "w_cash": 50,
-        "w_vn30/w_stock": 80,
-        "w_midcap/w_stock": 20
-      }
-    },
-    {
-      "regime_code": "REGIME_3",
-      "allocation": {
-        "w_stock": 50,
-        "w_cash": 50,
-        "w_vn30/w_stock": 50,
-        "w_midcap/w_stock": 50
-      }
-    },
-    {
-      "regime_code": "REGIME_4",
-      "allocation": {
-        "w_stock": 20,
-        "w_cash": 80,
-        "w_vn30/w_stock": 80,
-        "w_midcap/w_stock": 20
-      }
-    },
-    {
-      "regime_code": "REGIME_5",
-      "description": "Allocate a minor position (w_stock* = 30%) for bottom-fishing strictly when momentum indicators (RSI/Stochastic) enter the oversold zone (< 20)",
-      "allocation": {
-        "w_stock": 20,
-        "w_cash": 80,
-        "w_stock*": 30,
-        "w_cash*": 70,
-        "w_vn30/w_stock": 70,
-        "w_midcap/w_stock": 30
-      }
-    }
-  ];
 
-// Define the risk override rules
-const riskOverrideRules = [
-    {
-      "override_id": "EDGE_CASE_1",
-      "priority": 1,
-      "state": "Bull on Weight",
-      "description": "Index value surges while the A/D Line falls, signaling a large-cap-driven Bull on Weight trap; force REGIME_2, reduce mid/small-cap exposure, and halt new buys outside large-cap.",
-      "condition": {
-        "operator": "AND",
-        "operands": [
-          {
-            "operator": ">",
-            "operands": [
-              { "field": "return" },
-              { "value": 1.5 }
-            ]
-          },
-          {
-            "operator": "<",
-            "operands": [
-              { "field": "ratio_ad" },
-              { "value": 0.5 }
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "method": "force_regime",
-          "args": ["REGIME_2"]
-        }
-      ]
-    },
-    {
-      "override_id": "EDGE_CASE_2",
-      "priority": 2,
-      "state": "Liquidity Crunch",
-      "description": "Trading value falls below 60% of its 20-session average, signaling a liquidity crunch; cap stock allocation at 50% despite positive A/D breadth.",
-      "condition": {
-        "operator": "AND",
-        "operands": [
-          {
-            "operator": ">",
-            "operands": [
-              { "field": "ma20_value" },
-              { "value": 0 }
-            ]
-          },
-          {
-            "operator": "<",
-            "operands": [
-              { "field": "all_value" },
-              {
-                "operator": "*",
-                "operands": [
-                  { "value": 0.6 },
-                  { "field": "ma20_value" }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "actions": [
-        {
-          "method": "cap_w_stock_max",
-          "args": [50.0]
-        }
-      ]
-    }
-  ];
 // Override action implementations
 function forceRegime(result, context, src, regimeCode) {
   const newRegimeRule = src.regimeCodeMap.get(regimeCode);

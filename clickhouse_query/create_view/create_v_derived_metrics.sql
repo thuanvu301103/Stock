@@ -49,6 +49,16 @@ base_data AS (
             ORDER BY t.trade_date ASC
             ROWS BETWEEN 19 PRECEDING AND CURRENT ROW
         ) AS low_20,
+        max(p.high) OVER (
+            PARTITION BY t.symbol
+            ORDER BY t.trade_date ASC
+            ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+        ) AS prior_high_20,
+        count(p.high) OVER (
+            PARTITION BY t.symbol
+            ORDER BY t.trade_date ASC
+            ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING
+        ) AS prior_high_20_count,
 
         -- Historical values for SMA 14 AD
         sma_14_ad,
@@ -106,6 +116,12 @@ SELECT
 
     -- Normalized 20-session price range ratio
     (high_20 - low_20) / nullIf(close_price, 0) AS range_20,
+
+    -- Close above the previous 20 sessions' highs
+    CASE
+        WHEN prior_high_20_count = 20 AND close_price > prior_high_20 THEN 1
+        ELSE 0
+    END AS is_new_high_20,
 
     -- SMA 14 A/D Slopes
     (sma_14_ad - sma_14_ad_lag_5) / 5.0 AS sma_14_ad_slope_k5
