@@ -1,13 +1,13 @@
 $kind: http-request
-url: http://localhost:5678/webhook/track-stock-phase-classification?start_date=2026-10-01&end_date=2026-12-06
+url: http://localhost:5678/webhook/track-stock-phase-classification?start_date=2026-01-01&end_date=2026-05-01
 method: POST
 queryParams:
   - key: start_date
-    value: 2026-10-01
+    value: 2026-01-01
     disabled: false
     description: YYYY-MM-dd
   - key: end_date
-    value: 2026-12-06
+    value: 2026-05-01
     disabled: false
     description: YYYY-MM-dd
   - key: stocks

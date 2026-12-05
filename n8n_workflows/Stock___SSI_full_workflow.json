@@ -282,7 +282,8 @@
                 4,
                 5
               ],
-              "triggerAtHour": 12
+              "triggerAtHour": 12,
+              "triggerAtMinute": 15
             }
           ]
         }
@@ -370,6 +371,32 @@
       "position": [
         1760,
         360
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "5"
+      },
+      "id": "0bf65bb8-0b8c-40b6-b65c-90c6539022d9",
+      "name": "Execute Workflow - Technical Indicators Calculation2",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        960,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "23"
+      },
+      "id": "abdad51e-fea8-4e38-abf9-b85a035ee0d1",
+      "name": "Execute Workflow - Track Stock Phase Classification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        860,
+        60
       ]
     }
   ],
@@ -502,6 +529,11 @@
         [
           {
             "node": "Merge2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Execute Workflow - Track Stock Phase Classification",
             "type": "main",
             "index": 0
           }
@@ -650,7 +682,7 @@
     "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "937395a6-b666-466f-b54d-705d5bea4f9d",
+  "versionId": "bae1eeff-ec7b-4192-adff-c291dd666ccd",
   "id": "11",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

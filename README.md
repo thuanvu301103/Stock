@@ -30,8 +30,8 @@ flowchart LR
     end
 
     subgraph Analytics["ClickHouse data model"]
-        TABLES["Dimensions and facts<br/>dim_date, dim_stock,<br/>fact_market_data, exchange indices,<br/>sentiment, technical indicators,<br/>corporate actions"]
-        VIEWS["Views<br/>pre-calculation, derived metrics,<br/>analytics master, indicators"]
+        TABLES["Dimensions and facts<br/>dim_date, dim_stock,<br/>fact_market_data, exchange indices,<br/>sentiment, technical indicators,<br/>corporate actions, stock phases"]
+        VIEWS["Views<br/>pre-calculation, derived metrics,<br/>analytics master, indicators,<br/>stock phase context"]
         TABLES --> VIEWS
     end
 
@@ -57,7 +57,7 @@ flowchart LR
 
 ### Component responsibilities
 
-- **n8n** orchestrates ingestion, seed, technical-indicator, market-flow, market-regime, portfolio, and maintenance workflows. The workflow exports are versioned in `n8n_workflows/`.
+- **n8n** orchestrates ingestion, seed, technical-indicator, market-flow, market-regime, stock-phase, portfolio, and maintenance workflows. The workflow exports are versioned in `n8n_workflows/`.
 - **Telegram notifications** are optional through `Stock___Notification.json`; the workflow sends reports for ClickHouse and PostgreSQL data but is not required for trading or analytics.
 - **SSI / FastConnectAPI** has two separate roles: SSI supplies market data, corporate actions, exchange indices, and account APIs, while FastConnectAPI provides the brokerage order APIs. The project includes an active equity order workflow and a separate FCO order workflow. Both can submit real orders, so valid credentials and careful request validation are required.
 - **Python** runs in n8n's Python nodes for Vnstock-backed collection and processing; the custom image is based on `naskio/n8n-python` and installs dependencies from `requirements.txt`. It is not a separate Compose service.
@@ -102,11 +102,13 @@ The SSI full workflow runs on a weekday schedule or through its production webho
 2. **fact_market_sentiment (Capital Flow)**: Tracks institutional and foreign movement to gauge market sentiment.
 3. **fact_technical_indicators (Technical Indicators)**: Stores pre-calculated technical indicator values derived from historical price and volume data across standard timeframes.
 4. **fact_exchange_index_histories (Exchange Index History)**: Stores historical index values, price changes, market breadth, and trading activity for Vietnam's HOSE, HNX, and UPCoM indices. The `ReplacingMergeTree` table is partitioned monthly by `time` and ordered by `(index_id, time)`. See [the exchange indices documentation](docs/exchange_indices.md) for the full column schema and covered indices; its DDL is in `clickhouse_query/create_table/create_fact_exchange_index_history.sql`.
-5. **corporate_actions** and **fact_portfolio_return_metrics**: Store corporate-action records and portfolio-return metrics.
+5. **fact_stock_phase_histories (Stock Phase History)**: Stores the daily classified Wyckoff-style stock phase (`PHASE_1` through `PHASE_4` or `UNCLASSIFIED`) for each symbol.
+6. **corporate_actions** and **fact_portfolio_return_metrics**: Store corporate-action records and portfolio-return metrics.
 
 #### Pre-calculated and Analytics Views
 1. **v_pre_calculate_market_data**: Provides pre-calculated price and volume values used by downstream calculations.
 2. **v_derived_metrics**, **v_analytics_master_consolidated**, **v_indicators_base**, and **v_indicators_nor**: Provide derived metrics and analytical views for indicators and reporting.
+3. **v_stock_phase_context**: Builds the rolling price, trend, A/D, RVOL, MFM, and breakout context used by the stock-phase classification engine.
 
 ### Create Tables
 - Run the scripts inside `clickhouse_query/create_table`, `clickhouse_query/create_view`, and `clickhouse_query/create_analytics_layer` in dependency order.
@@ -168,6 +170,7 @@ The exports currently expose the following active state:
 | `Stock___SSI_Registry_Order_Book.json` | Yes | `POST /webhook/ssi-registry-order-book` |
 | `Stock___Notification.json` | Yes | `POST /webhook/notification`; optional weekday schedule at 14:00 |
 | `Stock___Track_Market_Flow_Classification.json` | No | `POST /webhook/track-market-flow-classification` |
+| `Stock___Track_Stock_Phase_Classification.json` | Yes | `POST /webhook/track-stock-phase-classification` |
 | `Stock___Mine_Market_Data_Vnstock.json` | No | Legacy/manual execution |
 | `Stock___Seed_Price_Data.json` | No | Legacy/manual execution |
 | `Stock___Purge_Data.json` | No | Manual execution |
@@ -354,7 +357,7 @@ For bot creation, `/getUpdates`, chat-ID lookup, credential setup and testing, s
 
 For an integrated SSI ingestion and analysis run, import [Stock___SSI_full_workflow.json](n8n_workflows/Stock___SSI_full_workflow.json) into n8n. The exported workflow is active. It has two entry points:
 
-1. **Schedule:** it starts on weekdays at 12:00 in n8n's configured timezone. Its embedded SSI data-puller gathers a current snapshot, then the workflow invokes the corporate-actions, market-data, and exchange-index subworkflows. It then calculates technical indicators and market-flow indicators, tracks market regime, runs the default analyzer, and invokes the SSI registry/order-book workflow.
+1. **Schedule:** it starts on weekdays at 12:00 in n8n's configured timezone. Its embedded SSI data-puller gathers a current snapshot, then the workflow invokes the corporate-actions, market-data, and exchange-index subworkflows. It then calculates technical indicators and market-flow indicators, tracks market regime and stock phase, runs the default analyzer, and invokes the SSI registry/order-book workflow.
 2. **Webhook:** send a `POST` to the workflow's `ssi-full-workflow` webhook path. An uploaded binary file under the `file` field takes the ingestion path. Without that field, the workflow uses `trade_date` from the request body or defaults to the current date, then runs the default analyzer path. The webhook response is sent after the response node is reached.
 
 The standalone JavaScript collectors below are useful when you only need the SSI snapshot or want to reuse collection code; the full workflow already has its own embedded SSI data-puller node.
@@ -378,6 +381,14 @@ Both standalone collectors use the current SSI responses when run; the date in t
 - `Stock___Track_Market_Flow_Indicators.json` is active in the export and accepts `start_date` and `end_date` query parameters at `POST /webhook/track-market-flow-indicators`. When omitted, both default to the current date.
 - `Stock___Track_Market_Flow_Classification.json` exposes `POST /webhook/track-market-flow-classification` with the same optional date parameters, but its export is inactive. Activate it after confirming the `fact_market_regime_histories` schema includes all allocation and override columns.
 - `Stock___Track_Technical_Indicators.json` is active and exposes `POST /webhook/track-technical-indicators`.
+
+### Track stock phase classification
+
+- `Stock___Track_Stock_Phase_Classification.json` is active in the export and exposes `POST /webhook/track-stock-phase-classification`.
+- Optional `start_date` and `end_date` query parameters use `YYYY-MM-DD`; when omitted, both default to the current date.
+- The workflow reads all symbols from `dim_stock`, obtains the classification context from `v_stock_phase_context`, evaluates the ordered phase rules, and inserts results into `fact_stock_phase_histories`.
+- A matching test request is available in [Track Stock Phase Classification.request.yaml](web_hook/Stock/Track%20Stock%20Phase%20Classification.request.yaml).
+- See [the stock phase engine documentation](docs/stock_phase_engine.md) for the phase definitions and classification rules.
 
 ### SSI account and order-book workflows
 
