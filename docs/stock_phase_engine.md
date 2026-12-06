@@ -6,6 +6,12 @@
 - **High Breakout Session**: a trading session in which an asset's price closes (or trades) above a recent highest price level (resistance or range high), signaling upward momentum and potential trend continuation or a shift into a markup phase
     $$C_t > \max(H_{t-20 \dots t-1})$$
 
+- **Shock Bar Phases**: text-coded stock phases for sessions with an extreme price return combined with unusually high relative volume. The return z-score is $Z_{r,t}$ and the relative volume is $\text{RVOL}_t$.
+    - **`SPIKE_UP`** — sudden upward shock:
+        $$Z_{r,t} > +2.5 \land \text{RVOL}_t > 2.5$$
+    - **`CRASH_DOWN`** — sudden downward shock:
+        $$Z_{r,t} < -2.5 \land \text{RVOL}_t > 2.5$$
+
 ## Rules
 
 ### 1. PHASE_1 - Accumulation
@@ -68,3 +74,34 @@ Markdown follows distribution, with price below long-term trend support and elev
     * $Slope_{AD,20} < 0$ (declining A/D momentum)
     * $RVOL > 1.2$ on down sessions
         $$(C_t < C_{t-1}) \land (RVOL_t > 1.2)$$
+
+### 5. SPIKE_UP - Sudden upward shock phase
+
+This is a text-coded shock phase, not a numbered Wyckoff phase.
+
+#### Classify rule
+
+* Evaluate this phase before the numbered phases.
+* A session is classified as `SPIKE_UP` only when all of the following hold:
+    * $Z_{r,t} > +2.5$
+    * $\text{RVOL}_t > 2.5$
+
+### 6. CRASH_DOWN - Sudden downward shock phase
+
+This is a text-coded shock phase, not a numbered Wyckoff phase.
+
+#### Classify rule
+
+* Evaluate this phase before the numbered phases.
+* A session is classified as `CRASH_DOWN` only when all of the following hold:
+    * $Z_{r,t} < -2.5$
+    * $\text{RVOL}_t > 2.5$
+
+## Matching policy
+
+* Evaluate rules by ascending priority. If every condition in a rule is satisfied, classify it as an exact match; exact matches take precedence over partial matches.
+* If no rule matches exactly, calculate each rule's condition match percentage as the number of satisfied leaf conditions divided by the total leaf conditions.
+* Select the partial match with the highest percentage only when it is strictly greater than 60%. Ties use rule priority.
+* If the best partial match is 60% or lower, classify the session as `UNCLASSIFIED`.
+* Partial-match codes use the `PARTIAL_` prefix (for example, `PARTIAL_PHASE_1`); exact-match codes retain the original phase code.
+* The result description identifies `Exact match (100%)` or `Partial match (<percentage>%)`; an unclassified result reports the best candidate percentage when available.

@@ -6,6 +6,7 @@ WITH rvol_data AS (
         p.close AS close_price,
         lagInFrame(p.close, 1) OVER w AS close_lag_1,
         t.rvol,
+        t.z_score,
         t.mfm,
         t.ad,
         lagInFrame(t.ad, 20) OVER w AS ad_lag_20,
@@ -32,6 +33,7 @@ rolling_rvol AS (
         close_price,
         close_lag_1,
         rvol,
+        z_score,
         mfm,
         ad,
         if(session_count_21 = 21, (ad - ad_lag_20) / 20.0, NULL) AS ad_slope_20,
@@ -67,6 +69,7 @@ SELECT
     r.close_price < r.close_lag_1 AND r.rvol > 1.2 AS is_high_rvol_down_session,
     d.is_new_high_20 AS is_new_high_20,
     r.rvol AS rvol,
+    r.z_score AS z_score,
     --rvol_down_20,
     --rvol_non_down_20,
     r.rvol_down_20 / nullIf(r.rvol_non_down_20, 0) AS rvol_contract

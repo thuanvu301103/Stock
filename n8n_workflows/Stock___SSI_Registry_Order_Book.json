@@ -46,34 +46,6 @@
     },
     {
       "parameters": {
-        "workflowId": "17"
-      },
-      "id": "71813997-d62c-4091-845c-42969dd4f07e",
-      "name": "Execute Workflow - SSI Trade Orders",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1,
-      "position": [
-        4200,
-        540
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "combine",
-        "combinationMode": "multiplex",
-        "options": {}
-      },
-      "id": "92294f9c-4da4-4ea0-acc6-d6056138fd2f",
-      "name": "Merge1",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 2.1,
-      "position": [
-        3340,
-        660
-      ]
-    },
-    {
-      "parameters": {
         "workflowId": "21"
       },
       "id": "54818ebd-3286-43d2-9796-9f3e3ff49f41",
@@ -100,7 +72,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const dynamicBuyCashPercentage = 0.15; // 15% of cash to be used for buying stocks daily\n\nfunction executeBuyStrategy(\n    curWCash,\n    curWStock,\n    curWLargeCap,\n    curWMidCap,\n    curTotal,\n    targetWCash,\n    targetWStock,\n    targetWLargeCap,\n    targetWMidCap\n) {\n    // 1. Calculate spendCash\n    const targetBuyCash = curTotal * (targetWStock - curWStock);\n    const minBuyCash = curWCash * curTotal * dynamicBuyCashPercentage;\n    let spendCash = 0;\n\n    if (targetBuyCash > minBuyCash) {\n        spendCash = targetBuyCash;\n    } else {\n        spendCash = minBuyCash;\n    }\n\n    // 2. Allocate spendCash into LargeCap and MidCap based on portfolio-level deficits\n    const targetLargeCapVal = curTotal * targetWLargeCap;\n    const currentLargeCapVal = curTotal * curWLargeCap;\n    const deficitLargeCap = Math.max(0, targetLargeCapVal - currentLargeCapVal);\n\n    const targetMidCapVal = curTotal * targetWMidCap;\n    const currentMidCapVal = curTotal * curWMidCap;\n    const deficitMidCap = Math.max(0, targetMidCapVal - currentMidCapVal);\n\n    const totalDeficit = deficitLargeCap + deficitMidCap;\n\n    let allocateLargeCap = 0;\n    let allocateMidCap = 0;\n\n    if (totalDeficit > 0) {\n        allocateLargeCap = spendCash * (deficitLargeCap / totalDeficit);\n        allocateMidCap = spendCash * (deficitMidCap / totalDeficit);\n    } else {\n        const totalTargetStock = targetWLargeCap + targetWMidCap;\n        if (totalTargetStock > 0) {\n            allocateLargeCap = spendCash * (targetWLargeCap / totalTargetStock);\n            allocateMidCap = spendCash * (targetWMidCap / totalTargetStock);\n        }\n    }\n\n    return {\n        spendCash: spendCash,\n        allocateLargeCap: allocateLargeCap,\n        allocateMidCap: allocateMidCap\n    };\n}\n\nconst inputData = $input.first().json;\n\n// Normalize percentages to decimals and align reference frames outside the function\nconst curWCash = inputData.current.w_cash / 100.0;\nconst curWStock = inputData.current.w_stock / 100.0;\nconst curWLargeCap = inputData.current.w_larg_cap / 100.0;\nconst curWMidCap = inputData.current.w_mid_cap / 100.0;\nconst curTotal = inputData.current.total_balance;\n\nconst targetWCash = inputData.target.w_cash / 100.0;\nconst targetWStock = inputData.target.w_stock / 100.0;\nconst targetWLargeCap = targetWStock * (inputData.target[\"w_vn30/w_stock\"] / 100.0);\nconst targetWMidCap = targetWStock * (inputData.target[\"w_midcap/w_stock\"] / 100.0);\n\nreturn executeBuyStrategy(\n    curWCash,\n    curWStock,\n    curWLargeCap,\n    curWMidCap,\n    curTotal,\n    targetWCash,\n    targetWStock,\n    targetWLargeCap,\n    targetWMidCap\n);"
+        "jsCode": "const dynamicBuyCashPercentage = 0.15; // 15% of cash to be used for buying stocks daily\nconst pilotBuyCashPercentage = 0.1; // 10% of cash to be used for pilot bying stocks daily\n\nfunction executeBuyStrategy(\n    curWCash,\n    curWStock,\n    curWLargeCap,\n    curWMidCap,\n    curTotal,\n    targetWCash,\n    targetWStock,\n    targetWLargeCap,\n    targetWMidCap\n) {\n    // 1. Calculate spendCash\n    const targetBuyCash = curTotal * (targetWStock - curWStock);\n    const minBuyCash = curWCash * curTotal * dynamicBuyCashPercentage;\n    let spendCash = 0;\n\n    if (targetBuyCash > minBuyCash) {\n        spendCash = targetBuyCash;\n    } else {\n        spendCash = minBuyCash;\n    }\n\n    // 2. Allocate spendCash into LargeCap and MidCap based on portfolio-level deficits\n    const targetLargeCapVal = curTotal * targetWLargeCap;\n    const currentLargeCapVal = curTotal * curWLargeCap;\n    const deficitLargeCap = Math.max(0, targetLargeCapVal - currentLargeCapVal);\n\n    const targetMidCapVal = curTotal * targetWMidCap;\n    const currentMidCapVal = curTotal * curWMidCap;\n    const deficitMidCap = Math.max(0, targetMidCapVal - currentMidCapVal);\n\n    const totalDeficit = deficitLargeCap + deficitMidCap;\n\n    let allocateLargeCap = 0;\n    let allocateMidCap = 0;\n\n    if (totalDeficit > 0) {\n        allocateLargeCap = spendCash * (deficitLargeCap / totalDeficit);\n        allocateMidCap = spendCash * (deficitMidCap / totalDeficit);\n    } else {\n        const totalTargetStock = targetWLargeCap + targetWMidCap;\n        if (totalTargetStock > 0) {\n            allocateLargeCap = spendCash * (targetWLargeCap / totalTargetStock);\n            allocateMidCap = spendCash * (targetWMidCap / totalTargetStock);\n        }\n    }\n\n    return {\n        spendCash: spendCash,\n        allocateLargeCap: allocateLargeCap,\n        allocateMidCap: allocateMidCap,\n        allocatePilotCap: curWCash * curTotal * pilotBuyCashPercentage,\n    };\n}\n\nconst inputData = $input.first().json;\n\n// Normalize percentages to decimals and align reference frames outside the function\nconst curWCash = inputData.current.w_cash / 100.0;\nconst curWStock = inputData.current.w_stock / 100.0;\nconst curWLargeCap = inputData.current.w_larg_cap / 100.0;\nconst curWMidCap = inputData.current.w_mid_cap / 100.0;\nconst curTotal = inputData.current.total_balance;\n\nconst targetWCash = inputData.target.w_cash / 100.0;\nconst targetWStock = inputData.target.w_stock / 100.0;\nconst targetWLargeCap = targetWStock * (inputData.target[\"w_vn30/w_stock\"] / 100.0);\nconst targetWMidCap = targetWStock * (inputData.target[\"w_midcap/w_stock\"] / 100.0);\n\nreturn executeBuyStrategy(\n    curWCash,\n    curWStock,\n    curWLargeCap,\n    curWMidCap,\n    curTotal,\n    targetWCash,\n    targetWStock,\n    targetWLargeCap,\n    targetWMidCap\n);"
       },
       "id": "2a0030a1-10e7-423a-a166-286fc085a4b4",
       "name": "Set up Buy Strategy",
@@ -204,38 +176,6 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT \n    symbol as stock_key,\n    trade_date as date_key,\n    sma_20_slope_k1,\n    sma_20_slope_k5,\n    sma_50_slope_k1,\n    sma_50_slope_k5,\n    signal_crossover_sma_20_50,\n    signal_crossover_sma_50_100,\n    expected_return_t2_n20,\n    volatility_t2_n20,\n    rsi_7,\n    rsi_14,\n    signal_volume_outlier,\n    days_since_volume_outlier\nFROM n8n_olap.v_analytics_master_consolidated\nWHERE date_key = '{{ ($json && $json.body && $json.body.selected_trade_date) ? $json.body.selected_trade_date : new Date().toISOString().split(\"T\")[0] }}' \n    AND signal_crossover_sma_50_100 >= 0\n    AND rsi_14 BETWEEN 30 AND 70\n    AND volume >= 50000\n    AND sma_50_slope_k1 >= 0\n    AND sma_20_slope_k1 >= 0\n    AND sma_20_slope_k5 >= 0\n    AND sma_50_slope_k5 >= 0\n    AND volatility_t2_n20 BETWEEN 0.01 AND 0.05\n    AND expected_return_t2_n20 BETWEEN 0.002 AND 0.055\n    AND rsi_7 BETWEEN 40 AND 85\n    AND signal_crossover_sma_20_50 >= 0\n    AND signal_volume_outlier = 0\n    AND close >= 15\n    AND days_since_volume_outlier >= 4\nORDER BY \n    expected_return_t2_n20 DESC,\n    stock_key ASC,\n    date_key ASC,\n    sma_20_slope_k1 ASC,\n    sma_20_slope_k5 ASC,\n    sma_50_slope_k1 ASC,\n    sma_50_slope_k5 ASC,\n    signal_crossover_sma_20_50 ASC,\n    signal_crossover_sma_50_100 ASC,\n    volatility_t2_n20 ASC,\n    rsi_7 ASC,\n    rsi_14 ASC,\n    signal_volume_outlier ASC,\n    days_since_volume_outlier ASC\nLIMIT 501 FORMAT JSON;",
-        "options": {}
-      },
-      "id": "a1379249-a8ff-442e-ba34-a6704a4ad322",
-      "name": "Default Analyser",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        920,
-        1020
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://clickhouse:8123",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-ClickHouse-User",
-              "value": "n8n"
-            },
-            {
-              "name": "X-ClickHouse-Key",
-              "value": "n8n_pass"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/x-www-form-urlencoded",
         "body": "SELECT stock_key FROM n8n_olap.dim_stock WHERE is_vn30 = 1",
         "options": {}
       },
@@ -285,7 +225,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1740,
+        1700,
         1120
       ]
     },
@@ -306,7 +246,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const inputData = $input.first().json;\n\nconst results = [];\n\n// Check and add large_cap branch if symbols exist\nif (inputData.large_cap && inputData.large_cap.length > 0) {\n  results.push({\n    json: {\n      total_investment: inputData.allocateLargeCap/1000,\n      selected_symbols: inputData.large_cap\n    }\n  });\n}\n\n// Check and add mid_cap branch if symbols exist\nif (inputData.mid_cap && inputData.mid_cap.length > 0) {\n  results.push({\n    json: {\n      total_investment: inputData.allocateMidCap/1000,\n      selected_symbols: inputData.mid_cap\n    }\n  });\n}\n\nreturn results;"
+        "jsCode": "const inputData = $input.first().json;\n\nconst results = [];\n\n// Check and add large_cap branch if symbols exist\nif (inputData.large_cap && inputData.large_cap.length > 0) {\n  results.push({\n    json: {\n      total_investment: inputData.allocateLargeCap/1000,\n      selected_symbols: inputData.large_cap\n    }\n  });\n}\n\n// Check and add mid_cap branch if symbols exist\nif (inputData.mid_cap && inputData.mid_cap.length > 0) {\n  results.push({\n    json: {\n      total_investment: inputData.allocateMidCap/1000,\n      selected_symbols: inputData.mid_cap\n    }\n  });\n}\n\nif (inputData.pilot_cap && inputData.pilot_cap.length > 0) {\n  results.push({\n    json: {\n      total_investment: inputData.allocatePilotCap/1000,\n      selected_symbols: inputData.pilot_cap\n    }\n  });\n}\n\n\nreturn results;"
       },
       "id": "a9c91f4b-5484-49f7-89ff-9148b78d4d1a",
       "name": "Group to item",
@@ -336,7 +276,7 @@
       "typeVersion": 2,
       "position": [
         920,
-        1440
+        1600
       ]
     },
     {
@@ -416,8 +356,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        3820,
-        660
+        3720,
+        1240
       ],
       "credentials": {
         "postgres": {
@@ -542,15 +482,15 @@
     },
     {
       "parameters": {
-        "jsCode": "// Retrieve data from the previous node\nconst inputData = $input.first().json;\n\n// Extract the result array containing stock details\nconst results = inputData.result || [];\n\n// Transform each stock entry into the required order payload structure\nconst orders = results\n    .map(item => {\n        return {\n            symbol: item.symbol,\n            quantity: Math.round(item.suggested_shares),\n            price: String(Number((item.pivot_s1_plus_1).toFixed(1)*1000))\n        };\n    })\n    .filter(order => order.quantity !== 0);\n\n// Return the formatted output payload containing the orders array\nreturn [{\n    json: {\n        body: {\n          access_token: inputData.accessToken,\n          orders: orders,\n          selected_trade_date: inputData.result[0].calculated_for_date\n        }\n    }\n}];"
+        "jsCode": "// Retrieve data from the previous node\nconst inputData = $input.first().json;\n\n// Extract the result array containing stock details\nconst results = inputData.result || [];\n\n// Transform each stock entry into the required order payload structure\nconst orders = results\n    .map(item => {\n        return {\n            symbol: item.symbol,\n            quantity: Math.round(item.suggested_shares),\n            price: String(Number((item.pivot_s1_plus_1).toFixed(1)*1000))\n        };\n    })\n    .filter(order => order.quantity !== 0);\n\n// Return the formatted output payload containing the orders array\nreturn [{\n    json: {\n        body: {\n          //access_token: inputData.accessToken,\n          orders: orders,\n          selected_trade_date: inputData.result[0].calculated_for_date\n        }\n    }\n}];"
       },
       "id": "2796d39b-0744-47f5-a7e1-f983836bd86f",
       "name": "Format Buy Orders",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        3580,
-        660
+        3480,
+        1240
       ]
     },
     {
@@ -588,6 +528,109 @@
         4220,
         740
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT * \nFROM n8n_olap.v_potential_buy_stock\nWHERE date_key = '{{ ($json && $json.body && $json.body.selected_trade_date) ? $json.body.selected_trade_date : new Date().toISOString().split(\"T\")[0] }}'\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "a1379249-a8ff-442e-ba34-a6704a4ad322",
+      "name": "Get View Potential Buy Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        920,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT * \nFROM n8n_olap.v_pilot_buy_stock\nWHERE date_key = '{{ ($json && $json.body && $json.body.selected_trade_date) ? $json.body.selected_trade_date : new Date().toISOString().split(\"T\")[0] }}'\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "87b0e45b-a82c-42a1-93ea-2c02dccc0892",
+      "name": "Get View Pilot Buy Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        920,
+        1420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "cc8eb7d5-6be9-4c0d-a706-466271380f23",
+      "name": "Merge8",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1500,
+        1340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems = $input.all();\n\nif (inputItems.length < 2) {\n  throw new Error('At least two input items are required.');\n}\n\nconst firstData = inputItems[0].json.data ?? [];\nconst secondData = inputItems[1].json.data ?? [];\n\n// Collect stock keys from the first item for fast lookup\nconst excludedStockKeys = new Set(\n  firstData\n    .map((row) => row.stock_key)\n    .filter((key) => key !== undefined && key !== null)\n);\n\n// Extract unique remaining stock symbols preserving order\nconst symbols = [];\nconst seenSymbols = new Set();\n\nfor (const row of secondData) {\n  const symbol = row.stock_key;\n  if (\n    symbol !== undefined &&\n    symbol !== null &&\n    !excludedStockKeys.has(symbol) &&\n    !seenSymbols.has(symbol)\n  ) {\n    seenSymbols.add(symbol);\n    symbols.push(symbol);\n  }\n}\n\nreturn [\n  {\n    json: {\n      pilot_cap: symbols,\n    },\n  },\n];"
+      },
+      "id": "b14b7cf0-bb54-4244-9d03-c6c518542ca5",
+      "name": "Remove Potential From Pilot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        1340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "646a2a07-d995-49bd-a884-3da6d33bd69e",
+      "name": "Merge9",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1940,
+        1220
+      ]
     }
   ],
   "pinData": {},
@@ -607,9 +650,9 @@
       "main": [
         [
           {
-            "node": "Merge1",
+            "node": "Format Buy Orders",
             "type": "main",
-            "index": 1
+            "index": 0
           }
         ]
       ]
@@ -619,22 +662,6 @@
         [
           {
             "node": "Format Request",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Merge1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge1": {
-      "main": [
-        [
-          {
-            "node": "Format Buy Orders",
             "type": "main",
             "index": 0
           }
@@ -712,17 +739,6 @@
         ]
       ]
     },
-    "Default Analyser": {
-      "main": [
-        [
-          {
-            "node": "Merge3",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Get VN30 Stocks2": {
       "main": [
         [
@@ -771,9 +787,9 @@
       "main": [
         [
           {
-            "node": "Merge4",
+            "node": "Merge9",
             "type": "main",
-            "index": 1
+            "index": 0
           }
         ]
       ]
@@ -870,7 +886,7 @@
             "index": 0
           },
           {
-            "node": "Default Analyser",
+            "node": "Get View Potential Buy Stock",
             "type": "main",
             "index": 0
           },
@@ -881,6 +897,11 @@
           },
           {
             "node": "Set selected_trade_date",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get View Pilot Buy Stock",
             "type": "main",
             "index": 0
           }
@@ -1012,6 +1033,66 @@
           }
         ]
       ]
+    },
+    "Get View Potential Buy Stock": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get View Pilot Buy Stock": {
+      "main": [
+        [
+          {
+            "node": "Merge8",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge8": {
+      "main": [
+        [
+          {
+            "node": "Remove Potential From Pilot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Potential From Pilot": {
+      "main": [
+        [
+          {
+            "node": "Merge9",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge9": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -1020,7 +1101,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": 1800
   },
-  "versionId": "5ffc5e81-23be-4546-ab5b-54c907751ddd",
+  "versionId": "50a05eb0-7dc7-46d0-a62d-22b1f6cc2a97",
   "id": "19",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

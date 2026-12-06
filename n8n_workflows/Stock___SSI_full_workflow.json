@@ -91,7 +91,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT \n    symbol as stock_key,\n    trade_date as date_key,\n    sma_20_slope_k1,\n    sma_20_slope_k5,\n    sma_50_slope_k1,\n    sma_50_slope_k5,\n    signal_crossover_sma_20_50,\n    signal_crossover_sma_50_100,\n    expected_return_t2_n20,\n    volatility_t2_n20,\n    rsi_7,\n    rsi_14,\n    signal_volume_outlier,\n    days_since_volume_outlier\nFROM n8n_olap.v_analytics_master_consolidated\nWHERE date_key = '{{ $json.trade_date }}' \n    AND signal_crossover_sma_50_100 >= 0\n    AND rsi_14 BETWEEN 30 AND 70\n    AND volume >= 50000\n    AND sma_50_slope_k1 >= 0\n    AND sma_20_slope_k1 >= 0\n    AND sma_20_slope_k5 >= 0\n    AND sma_50_slope_k5 >= 0\n    AND volatility_t2_n20 BETWEEN 0.01 AND 0.05\n    AND expected_return_t2_n20 BETWEEN 0.002 AND 0.055\n    AND rsi_7 BETWEEN 40 AND 85\n    AND signal_crossover_sma_20_50 >= 0\n    AND signal_volume_outlier = 0\n    AND close >= 15\n    AND days_since_volume_outlier >= 4\nORDER BY \n    expected_return_t2_n20 DESC,\n    stock_key ASC,\n    date_key ASC,\n    sma_20_slope_k1 ASC,\n    sma_20_slope_k5 ASC,\n    sma_50_slope_k1 ASC,\n    sma_50_slope_k5 ASC,\n    signal_crossover_sma_20_50 ASC,\n    signal_crossover_sma_50_100 ASC,\n    volatility_t2_n20 ASC,\n    rsi_7 ASC,\n    rsi_14 ASC,\n    signal_volume_outlier ASC,\n    days_since_volume_outlier ASC\nLIMIT 501 FORMAT JSON;",
+        "body": "=SELECT * \nFROM n8n_olap.v_potential_buy_stock\nWHERE date_key = '{{ $json.trade_date }}' \nFORMAT JSON;",
         "options": {}
       },
       "id": "65f197d0-c575-4273-8ed7-0d110c377791",
@@ -375,19 +375,6 @@
     },
     {
       "parameters": {
-        "workflowId": "5"
-      },
-      "id": "0bf65bb8-0b8c-40b6-b65c-90c6539022d9",
-      "name": "Execute Workflow - Technical Indicators Calculation2",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1,
-      "position": [
-        960,
-        720
-      ]
-    },
-    {
-      "parameters": {
         "workflowId": "23"
       },
       "id": "abdad51e-fea8-4e38-abf9-b85a035ee0d1",
@@ -396,7 +383,7 @@
       "typeVersion": 1,
       "position": [
         860,
-        60
+        100
       ]
     }
   ],
@@ -682,7 +669,7 @@
     "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "bae1eeff-ec7b-4192-adff-c291dd666ccd",
+  "versionId": "9021557a-5724-4eee-84fd-b407f8363e07",
   "id": "11",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
