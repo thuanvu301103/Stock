@@ -109,7 +109,7 @@
       "typeVersion": 1,
       "position": [
         1460,
-        20
+        0
       ],
       "credentials": {
         "telegramApi": {
@@ -161,7 +161,7 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 2.1,
       "position": [
-        1260,
+        1240,
         200
       ]
     },
@@ -224,98 +224,15 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://clickhouse:8123",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-ClickHouse-User",
-              "value": "n8n"
-            },
-            {
-              "name": "X-ClickHouse-Key",
-              "value": "n8n_pass"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT \n    symbol as stock_key,\n    trade_date as date_key,\n    sma_20_slope_k1,\n    sma_20_slope_k5,\n    sma_50_slope_k1,\n    sma_50_slope_k5,\n    signal_crossover_sma_20_50,\n    signal_crossover_sma_50_100,\n    expected_return_t2_n20,\n    volatility_t2_n20,\n    rsi_7,\n    rsi_14,\n    signal_volume_outlier,\n    pivot_s1_plus_1,\n    days_since_volume_outlier\nFROM n8n_olap.v_analytics_master_consolidated\nWHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}' \n    AND signal_crossover_sma_50_100 >= 0\n    AND rsi_14 BETWEEN 30 AND 70\n    AND volume >= 50000\n    AND sma_50_slope_k1 >= 0\n    AND sma_20_slope_k1 >= 0\n    AND sma_20_slope_k5 >= 0\n    AND sma_50_slope_k5 >= 0\n    AND volatility_t2_n20 BETWEEN 0.01 AND 0.05\n    AND expected_return_t2_n20 BETWEEN 0.002 AND 0.055\n    AND rsi_7 BETWEEN 40 AND 85\n    AND signal_crossover_sma_20_50 >= 0\n    AND signal_volume_outlier = 0\n    AND close >= 15\n    AND days_since_volume_outlier >= 4\nORDER BY \n    expected_return_t2_n20 DESC,\n    stock_key ASC,\n    date_key ASC,\n    sma_20_slope_k1 ASC,\n    sma_20_slope_k5 ASC,\n    sma_50_slope_k1 ASC,\n    sma_50_slope_k5 ASC,\n    signal_crossover_sma_20_50 ASC,\n    signal_crossover_sma_50_100 ASC,\n    volatility_t2_n20 ASC,\n    rsi_7 ASC,\n    rsi_14 ASC,\n    signal_volume_outlier ASC,\n    days_since_volume_outlier ASC\nLIMIT 501 FORMAT JSON;",
-        "options": {}
-      },
-      "id": "fefec441-f36e-49d5-b77e-5ef829584418",
-      "name": "Default Analyser",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        1920,
-        180
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "chooseBranch",
-        "output": "input2"
-      },
-      "id": "282ef308-1996-44d4-87c8-731e769e1208",
-      "name": "Merge1",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 2.1,
-      "position": [
-        1720,
-        180
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\n// Optional: map pivot_s1_plus_1 by stock_key if sourced from a separate array/node\n// Example: const pivotMap = new Map((otherNodeData || []).map(x => [x.stock_key, x.pivot_s1_plus_1]));\nconst pivotMap = new Map();\n\n// Optional buffer below S1 (set to 0 to use exact pivot_s1_plus_1)\nconst buyBufferPct = 0.0; // Example: 0.005 for 0.5% below S1\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst fmtPrice = (val) => {\n  if (val === undefined || val === null || val === '' || isNaN(Number(val))) return 'N/A';\n  return Number(val).toLocaleString('en-US', {\n    minimumFractionDigits: 2,\n    maximumFractionDigits: 2\n  });\n};\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2. BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Enrich each candidate with pivot_s1_plus_1 and potential_buy_price\nconst enriched = candidates.map(item => {\n  const rawS1 = item.pivot_s1_plus_1 ?? pivotMap.get(item.stock_key);\n  const s1Num = (rawS1 !== undefined && rawS1 !== null && rawS1 !== '' && !isNaN(Number(rawS1)))\n    ? Number(rawS1)\n    : null;\n  const potentialBuyPrice = s1Num !== null\n    ? s1Num * (1 - buyBufferPct)\n    : null;\n\n  return {\n    ...item,\n    pivot_s1_plus_1: s1Num,\n    potential_buy_price: potentialBuyPrice\n  };\n});\n\n// Build fixed-width table\nconst header = 'Ticker | Buy Price | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = enriched.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n  const buyStr = fmtPrice(item.potential_buy_price).padStart(9, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${buyStr} | ${erStr} | ${rsiStr}`;\n});\n\n// Build detailed execution & indicator lines\nconst detailLines = enriched.map(item => {\n  const ticker = escapeHtml(item.stock_key);\n  const buyFormatted = fmtPrice(item.potential_buy_price);\n  const s1Formatted = fmtPrice(item.pivot_s1_plus_1);\n  const s20 = Number(item.sma_20_slope_k1) || 0;\n  const rsi7 = Number(item.rsi_7) || 0;\n\n  const s20Str = `${s20 >= 0 ? '+' : ''}${s20.toFixed(2)}`;\n  const rsiTag = rsi7 >= 70 ? ' (Overbought)' : (rsi7 <= 30 ? ' (Oversold)' : '');\n\n  return `• <b>${ticker}:</b> Potential Buy <code>${buyFormatted}</code> (S1: <code>${s1Formatted}</code>) | SMA20 Slope <code>${s20Str}</code> | RSI7 <code>${rsi7.toFixed(1)}</code>${rsiTag}`;\n});\n\nconst watchlistHtml = [\n  `<b>2. BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``,\n  `<b>Execution &amp; Momentum Details:</b>`,\n  detailLines.join('\\n')\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates: enriched,\n    watchlist_html: watchlistHtml\n  }\n}];"
+        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\n// Optional: map pivot_s1_plus_1 by stock_key if sourced from a separate array/node\n// Example: const pivotMap = new Map((otherNodeData || []).map(x => [x.stock_key, x.pivot_s1_plus_1]));\nconst pivotMap = new Map();\n\n// Optional buffer below S1 (set to 0 to use exact pivot_s1_plus_1)\nconst buyBufferPct = 0.0; // Example: 0.005 for 0.5% below S1\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst fmtPrice = (val) => {\n  if (val === undefined || val === null || val === '' || isNaN(Number(val))) return 'N/A';\n  return Number(val).toLocaleString('en-US', {\n    minimumFractionDigits: 2,\n    maximumFractionDigits: 2\n  });\n};\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.1. POTENTIAL BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Enrich each candidate with pivot_s1_plus_1 and potential_buy_price\nconst enriched = candidates.map(item => {\n  const rawS1 = item.pivot_s1_plus_1 ?? pivotMap.get(item.stock_key);\n  const s1Num = (rawS1 !== undefined && rawS1 !== null && rawS1 !== '' && !isNaN(Number(rawS1)))\n    ? Number(rawS1)\n    : null;\n  const potentialBuyPrice = s1Num !== null\n    ? s1Num * (1 - buyBufferPct)\n    : null;\n\n  return {\n    ...item,\n    pivot_s1_plus_1: s1Num,\n    potential_buy_price: potentialBuyPrice\n  };\n});\n\n// Build fixed-width table\nconst header = 'Ticker | Buy Price | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = enriched.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n  const buyStr = fmtPrice(item.potential_buy_price).padStart(9, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${buyStr} | ${erStr} | ${rsiStr}`;\n});\n\n// Build detailed execution & indicator lines\nconst detailLines = enriched.map(item => {\n  const ticker = escapeHtml(item.stock_key);\n  const buyFormatted = fmtPrice(item.potential_buy_price);\n  const s1Formatted = fmtPrice(item.pivot_s1_plus_1);\n  const s20 = Number(item.sma_20_slope_k1) || 0;\n  const rsi7 = Number(item.rsi_7) || 0;\n\n  const s20Str = `${s20 >= 0 ? '+' : ''}${s20.toFixed(2)}`;\n  const rsiTag = rsi7 >= 70 ? ' (Overbought)' : (rsi7 <= 30 ? ' (Oversold)' : '');\n\n  return `• <b>${ticker}:</b> Potential Buy <code>${buyFormatted}</code> (S1: <code>${s1Formatted}</code>) | SMA20 Slope <code>${s20Str}</code> | RSI7 <code>${rsi7.toFixed(1)}</code>${rsiTag}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.1. POTENTIAL BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``,\n  `<b>Execution &amp; Momentum Details:</b>`,\n  detailLines.join('\\n')\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates: enriched,\n    watchlist_html: watchlistHtml\n  }\n}];"
       },
       "id": "02bab369-5b96-43da-a82f-d64717f4bbf3",
       "name": "Format1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2120,
-        180
-      ]
-    },
-    {
-      "parameters": {
-        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
-        "text": "={{ $json.watchlist_html }}",
-        "additionalFields": {
-          "parse_mode": "HTML"
-        }
-      },
-      "id": "bf4cf76f-b24c-4a6d-bb26-c28ac33252c3",
-      "name": "Telegram - Send mess BUY Watchlist",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        2120,
-        0
-      ],
-      "credentials": {
-        "telegramApi": {
-          "id": "3",
-          "name": "Telegram account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "mode": "chooseBranch",
-        "output": "input2"
-      },
-      "id": "1487e11e-842c-4d08-ac1f-4f5fd4ee7c5c",
-      "name": "Merge2",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 2.1,
-      "position": [
-        2380,
-        180
+        2100,
+        200
       ]
     },
     {
@@ -329,8 +246,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        2580,
-        180
+        3220,
+        200
       ],
       "credentials": {
         "postgres": {
@@ -348,8 +265,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2780,
-        180
+        3420,
+        200
       ]
     },
     {
@@ -365,8 +282,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        2780,
-        0
+        3420,
+        20
       ],
       "credentials": {
         "telegramApi": {
@@ -377,52 +294,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://clickhouse:8123",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "X-ClickHouse-User",
-              "value": "n8n"
-            },
-            {
-              "name": "X-ClickHouse-Key",
-              "value": "n8n_pass"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT *\nFROM n8n_olap.corporate_actions\nWHERE ex_rights_date > addDays(toDate('{{ ($json && $json.trade_date) ? String($json.trade_date).slice(0, 10) : $now.setZone(\"Asia/Ho_Chi_Minh\").toFormat(\"yyyy-MM-dd\") }}'), 1)\nORDER BY ex_rights_date ASC\nFORMAT JSON;",
-        "options": {}
-      },
-      "id": "0e1a76b3-698b-46e2-9f32-d904f471f95d",
-      "name": "Default Analyser1",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        3220,
-        180
-      ]
-    },
-    {
-      "parameters": {
-        "mode": "chooseBranch",
-        "output": "input2"
-      },
-      "id": "64901294-3343-4fd4-b11c-7b82da8cc2e4",
-      "name": "Merge3",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 2.1,
-      "position": [
-        3020,
-        180
-      ]
-    },
-    {
-      "parameters": {
         "jsCode": "// Retrieve corporate actions rows from previous ClickHouse node output\nconst rawInput = $input.first().json;\nconst rows = Array.isArray(rawInput.data) ? rawInput.data : [];\n\n// Escape HTML special characters required by Telegram HTML parse mode\nconst escapeHtml = (str) =>\n  String(str ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n\nconst generatedAt = $now.setZone('Asia/Ho_Chi_Minh').toFormat('dd/MM/yyyy HH:mm');\n\nif (rows.length === 0) {\n  const emptyHtml = [\n    '📅 <b>CORPORATE ACTIONS CALENDAR</b>',\n    `🕒 <i>Generated ${generatedAt}</i>`,\n    '',\n    '━━━━━━━━━━━━━━━━━━',\n    '<i>No upcoming corporate action events found.</i>',\n  ].join('\\n');\n\n  return [{ json: { corporate_actions_html: emptyHtml } }];\n}\n\n// Deduplicate by symbol + event_type + ex_rights_date, retaining the latest created_at\nconst dedupMap = new Map();\n\nfor (const row of rows) {\n  if (!row || !row.symbol) continue;\n  const symbol = String(row.symbol).trim();\n  const eventType = String(row.event_type || '').trim();\n  const exDate = String(row.ex_rights_date || '').trim();\n  const key = `${symbol}__${eventType}__${exDate}`;\n\n  const existing = dedupMap.get(key);\n  const currentTs = Date.parse(String(row.created_at || '').replace(' ', 'T')) || 0;\n  const existingTs = existing\n    ? Date.parse(String(existing.created_at || '').replace(' ', 'T')) || 0\n    : -1;\n\n  if (!existing || currentTs >= existingTs) {\n    dedupMap.set(key, {\n      symbol,\n      event_type: eventType || 'N/A',\n      description: String(row.description || '').trim(),\n      ex_rights_date: exDate || 'N/A',\n      created_at: row.created_at || '',\n    });\n  }\n}\n\nconst uniqueEvents = Array.from(dedupMap.values()).sort((a, b) => {\n  if (a.ex_rights_date !== b.ex_rights_date) {\n    return a.ex_rights_date.localeCompare(b.ex_rights_date);\n  }\n  return a.symbol.localeCompare(b.symbol);\n});\n\n// Count event types\nlet divCount = 0;\nlet issCount = 0;\n\nfor (const ev of uniqueEvents) {\n  if (ev.event_type === 'DIV') divCount += 1;\n  else if (ev.event_type === 'ISS') issCount += 1;\n}\n\nconst firstDate = uniqueEvents[0]?.ex_rights_date || 'N/A';\nconst lastDate = uniqueEvents[uniqueEvents.length - 1]?.ex_rights_date || 'N/A';\n\n// Group unique events by ex_rights_date\nconst groupedByDate = new Map();\nfor (const ev of uniqueEvents) {\n  if (!groupedByDate.has(ev.ex_rights_date)) {\n    groupedByDate.set(ev.ex_rights_date, []);\n  }\n  groupedByDate.get(ev.ex_rights_date).push(ev);\n}\n\nconst dateSections = [];\n\nfor (const [dateStr, events] of groupedByDate.entries()) {\n  const lines = events.map((ev) => {\n    const prefixPattern = new RegExp(`^${ev.symbol}\\\\s*-\\\\s*`, 'i');\n    const cleanDesc = ev.description.replace(prefixPattern, '');\n\n    return `• <b>${escapeHtml(ev.symbol)}</b> [<code>${escapeHtml(ev.event_type)}</code>] - ${escapeHtml(cleanDesc)}`;\n  });\n\n  dateSections.push(\n    [`📌 <i>Ex-Rights Date: <code>${escapeHtml(dateStr)}</code></i>`, ...lines].join('\\n')\n  );\n}\n\nconst corporateActionsHtml = [\n  '<b>4. CORPORATE ACTIONS CALENDAR</b>',\n  '',\n  '<b>Summary</b>',\n  `• <b>Unique Events:</b> <code>${uniqueEvents.length}</code> (<code>${divCount}</code> DIV • <code>${issCount}</code> ISS)`,\n  `• <b>Date Span:</b> <code>${escapeHtml(firstDate)}</code> → <code>${escapeHtml(lastDate)}</code>`,\n  '',\n  '<b>Upcoming ex-rights events</b>',\n  '',\n  dateSections.join('\\n\\n'),\n].join('\\n');\n\nreturn [\n  {\n    json: {\n      unique_events_count: uniqueEvents.length,\n      corporate_actions_html: corporateActionsHtml,\n    },\n  },\n];"
       },
       "id": "4c60f5ed-af60-4173-aaf7-ceb56c4c0571",
@@ -430,8 +301,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        3420,
-        180
+        4080,
+        200
       ]
     },
     {
@@ -447,8 +318,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        3420,
-        0
+        4080,
+        20
       ],
       "credentials": {
         "telegramApi": {
@@ -466,8 +337,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        3680,
-        180
+        4340,
+        200
       ]
     },
     {
@@ -496,6 +367,213 @@
       "position": [
         300,
         100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT *\nFROM n8n_olap.corporate_actions\nWHERE ex_rights_date > addDays(toDate('{{ ($json && $json.trade_date) ? String($json.trade_date).slice(0, 10) : $now.setZone(\"Asia/Ho_Chi_Minh\").toFormat(\"yyyy-MM-dd\") }}'), 1)\nORDER BY ex_rights_date ASC\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "0e1a76b3-698b-46e2-9f32-d904f471f95d",
+      "name": "Get Corporate Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        3880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT *\nFROM n8n_olap.v_potential_buy_stock\nWHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}' \nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "fefec441-f36e-49d5-b77e-5ef829584418",
+      "name": "Potential Buy Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT *\nFROM n8n_olap.v_pilot_buy_stock\nWHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}' \nAND stock_key NOT IN (\nSELECT stock_key\nFROM n8n_olap.v_potential_buy_stock\nWHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}' \n)\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "3e534980-2121-475f-9efc-3f77d94da4dd",
+      "name": "Pilot Buy Stock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2560,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\n// Optional: map pivot_s1_plus_1 by stock_key if sourced from a separate array/node\n// Example: const pivotMap = new Map((otherNodeData || []).map(x => [x.stock_key, x.pivot_s1_plus_1]));\nconst pivotMap = new Map();\n\n// Optional buffer below S1 (set to 0 to use exact pivot_s1_plus_1)\nconst buyBufferPct = 0.0; // Example: 0.005 for 0.5% below S1\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst fmtPrice = (val) => {\n  if (val === undefined || val === null || val === '' || isNaN(Number(val))) return 'N/A';\n  return Number(val).toLocaleString('en-US', {\n    minimumFractionDigits: 2,\n    maximumFractionDigits: 2\n  });\n};\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.2. PILOT BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Enrich each candidate with pivot_s1_plus_1 and potential_buy_price\nconst enriched = candidates.map(item => {\n  const rawS1 = item.pivot_s1_plus_1 ?? pivotMap.get(item.stock_key);\n  const s1Num = (rawS1 !== undefined && rawS1 !== null && rawS1 !== '' && !isNaN(Number(rawS1)))\n    ? Number(rawS1)\n    : null;\n  const potentialBuyPrice = s1Num !== null\n    ? s1Num * (1 - buyBufferPct)\n    : null;\n\n  return {\n    ...item,\n    pivot_s1_plus_1: s1Num,\n    potential_buy_price: potentialBuyPrice\n  };\n});\n\n// Build fixed-width table\nconst header = 'Ticker | Buy Price | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = enriched.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n  const buyStr = fmtPrice(item.potential_buy_price).padStart(9, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${buyStr} | ${erStr} | ${rsiStr}`;\n});\n\n// Build detailed execution & indicator lines\nconst detailLines = enriched.map(item => {\n  const ticker = escapeHtml(item.stock_key);\n  const buyFormatted = fmtPrice(item.potential_buy_price);\n  const s1Formatted = fmtPrice(item.pivot_s1_plus_1);\n  const s20 = Number(item.sma_20_slope_k1) || 0;\n  const rsi7 = Number(item.rsi_7) || 0;\n\n  const s20Str = `${s20 >= 0 ? '+' : ''}${s20.toFixed(2)}`;\n  const rsiTag = rsi7 >= 70 ? ' (Overbought)' : (rsi7 <= 30 ? ' (Oversold)' : '');\n\n  return `• <b>${ticker}:</b> Potential Buy <code>${buyFormatted}</code> (S1: <code>${s1Formatted}</code>) | SMA20 Slope <code>${s20Str}</code> | RSI7 <code>${rsi7.toFixed(1)}</code>${rsiTag}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.2. PILOT BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``,\n  `<b>Execution &amp; Momentum Details:</b>`,\n  detailLines.join('\\n')\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates: enriched,\n    watchlist_html: watchlistHtml\n  }\n}];"
+      },
+      "id": "154c6ef2-0c95-433e-a50b-d75bd9205be5",
+      "name": "Format4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract trade_date from the first item of \"Set trade date\"\nconst tradeDateItem = $('Set trade_date').first();\nconst tradeDate = tradeDateItem ? tradeDateItem.json.trade_date : null;\n\nreturn [\n  {\n    json: {\n      trade_date: tradeDate\n    }\n  }\n];"
+      },
+      "id": "18e432ab-5bcc-4dab-80e1-3333a47f58c8",
+      "name": "Set trade_date1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "={{ $json.watchlist_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "bf4cf76f-b24c-4a6d-bb26-c28ac33252c3",
+      "name": "Telegram - Send mess POTENTIAL BUY Watchlist",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "={{ $json.watchlist_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "b4139d63-8fd6-4a0a-b35c-d558d7db0747",
+      "name": "Telegram - Send mess PILOT BUY Watchlist1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        2780,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract trade_date from the first item of \"Set trade date\"\nconst tradeDateItem = $('Set trade_date').first();\nconst tradeDate = tradeDateItem ? tradeDateItem.json.trade_date : null;\n\nreturn [\n  {\n    json: {\n      trade_date: tradeDate\n    }\n  }\n];"
+      },
+      "id": "21e5fe1d-d5ee-4860-add8-45c49350019d",
+      "name": "Set trade_date2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract trade_date from the first item of \"Set trade date\"\nconst tradeDateItem = $('Set trade_date').first();\nconst tradeDate = tradeDateItem ? tradeDateItem.json.trade_date : null;\n\nreturn [\n  {\n    json: {\n      trade_date: tradeDate\n    }\n  }\n];"
+      },
+      "id": "94551da9-8e37-4164-8db1-cc8fb6b8ea12",
+      "name": "Set trade_date3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3020,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract trade_date from the first item of \"Set trade date\"\nconst tradeDateItem = $('Set trade_date').first();\nconst tradeDate = tradeDateItem ? tradeDateItem.json.trade_date : null;\n\nreturn [\n  {\n    json: {\n      trade_date: tradeDate\n    }\n  }\n];"
+      },
+      "id": "b2641414-f853-4e7b-8601-abbc90e59b07",
+      "name": "Set trade_date4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3660,
+        200
       ]
     }
   ],
@@ -529,21 +607,6 @@
             "node": "Get Market Regime",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Merge1",
-            "type": "main",
-            "index": 1
-          },
-          {
-            "node": "Merge2",
-            "type": "main",
-            "index": 1
-          },
-          {
-            "node": "Merge3",
-            "type": "main",
-            "index": 1
           }
         ]
       ]
@@ -614,66 +677,11 @@
         ]
       ]
     },
-    "Telegram - Send mess Market Overview": {
-      "main": [
-        [
-          {
-            "node": "Merge1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge1": {
-      "main": [
-        [
-          {
-            "node": "Default Analyser",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Default Analyser": {
-      "main": [
-        [
-          {
-            "node": "Format1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Format1": {
       "main": [
         [
           {
-            "node": "Telegram - Send mess BUY Watchlist",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Telegram - Send mess BUY Watchlist": {
-      "main": [
-        [
-          {
-            "node": "Merge2",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge2": {
-      "main": [
-        [
-          {
-            "node": "Get order book",
+            "node": "Telegram - Send mess POTENTIAL BUY Watchlist",
             "type": "main",
             "index": 0
           }
@@ -706,29 +714,7 @@
       "main": [
         [
           {
-            "node": "Merge3",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge3": {
-      "main": [
-        [
-          {
-            "node": "Default Analyser1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Default Analyser1": {
-      "main": [
-        [
-          {
-            "node": "Format3",
+            "node": "Set trade_date4",
             "type": "main",
             "index": 0
           }
@@ -767,6 +753,127 @@
           }
         ]
       ]
+    },
+    "Get Corporate Actions": {
+      "main": [
+        [
+          {
+            "node": "Format3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Potential Buy Stock": {
+      "main": [
+        [
+          {
+            "node": "Format1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pilot Buy Stock": {
+      "main": [
+        [
+          {
+            "node": "Format4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date1": {
+      "main": [
+        [
+          {
+            "node": "Potential Buy Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Send mess Market Overview": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Send mess POTENTIAL BUY Watchlist": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format4": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Send mess PILOT BUY Watchlist1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date2": {
+      "main": [
+        [
+          {
+            "node": "Pilot Buy Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Send mess PILOT BUY Watchlist1": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date3": {
+      "main": [
+        [
+          {
+            "node": "Get order book",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date4": {
+      "main": [
+        [
+          {
+            "node": "Get Corporate Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -776,7 +883,7 @@
     "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "b4981731-fb0c-49c1-bdc4-da0ad128d32a",
+  "versionId": "f2733931-5957-4ba7-b538-0bd490e8464d",
   "id": "22",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
