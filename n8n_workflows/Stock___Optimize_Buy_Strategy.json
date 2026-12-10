@@ -178,7 +178,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const input1Data = $('Format Results').first().json.result;\nconst input2Data = $('Potential Prices').first().json.data;\n\nconst lookupMap = new Map();\ninput2Data.forEach(item => {\n    const key = `${item.symbol}_${item.trade_date}`;\n    lookupMap.set(key, item);\n});\n\nconst result = input1Data.map(item1 => {\n    const key = `${item1.symbol}_${item1.trade_date}`;\n    const matchedData = lookupMap.get(key) || {};\n    \n    return {\n        ...item1,\n        ...matchedData\n    };\n});\n\nreturn [{ json: { result } }];"
+        "jsCode": "const input1Data = $('Format Results').first().json.result;\nconst input2Data = $('Potential Prices').first().json.data;\n\nconst lookupMap = new Map();\ninput2Data.forEach(item => {\n    const key = `${item.symbol}_${item.trade_date}`;\n    lookupMap.set(key, item);\n});\n\nconst result = input1Data.map(item1 => {\n    const key = `${item1.symbol}_${item1.calculated_for_date}`;\n    const matchedData = lookupMap.get(key) || {};\n    \n    return {\n        ...item1,\n        ...matchedData\n    };\n});\n\nreturn [{ json: { result } }];"
       },
       "id": "33303ba8-cfe1-463d-b8a0-7260c5191922",
       "name": "Merge2",
@@ -298,7 +298,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "saveDataErrorExecution": "all"
   },
-  "versionId": "852d0533-4439-45e9-ac01-f9c5aa69ac22",
+  "versionId": "102e651f-7f89-4acc-8aa7-702f573e1ec3",
   "id": "18",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
