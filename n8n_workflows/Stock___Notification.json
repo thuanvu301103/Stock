@@ -13,8 +13,8 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        300,
-        300
+        240,
+        380
       ],
       "webhookId": "1b0820b7-3455-4a15-8b9c-ea4a1c9d4ade"
     },
@@ -36,8 +36,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 2,
       "position": [
-        540,
-        200
+        480,
+        280
       ]
     },
     {
@@ -53,8 +53,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        540,
-        0
+        480,
+        80
       ],
       "credentials": {
         "telegramApi": {
@@ -91,8 +91,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        820,
-        100
+        760,
+        180
       ]
     },
     {
@@ -108,8 +108,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        1460,
-        0
+        1640,
+        200
       ],
       "credentials": {
         "telegramApi": {
@@ -146,8 +146,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        820,
-        300
+        760,
+        380
       ]
     },
     {
@@ -183,8 +183,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 2,
       "position": [
-        1020,
-        100
+        960,
+        180
       ]
     },
     {
@@ -205,8 +205,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 2,
       "position": [
-        1020,
-        300
+        960,
+        380
       ]
     },
     {
@@ -218,21 +218,21 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1460,
+        1440,
         200
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.1. POTENTIAL BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Build fixed-width table without price columns\nconst header = 'Ticker | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = candidates.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${erStr} | ${rsiStr}`;\n});\n\n// Build detailed indicator lines without price fields\nconst detailLines = candidates.map(item => {\n  const ticker = escapeHtml(item.stock_key);\n  const s20 = Number(item.sma_20_slope_k1) || 0;\n  const rsi7 = Number(item.rsi_7) || 0;\n\n  const s20Str = `${s20 >= 0 ? '+' : ''}${s20.toFixed(2)}`;\n  const rsiTag = rsi7 >= 70 ? ' (Overbought)' : (rsi7 <= 30 ? ' (Oversold)' : '');\n\n  return `• <b>${ticker}:</b> SMA20 Slope <code>${s20Str}</code> | RSI7 <code>${rsi7.toFixed(1)}</code>${rsiTag}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.1. POTENTIAL BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``,\n  `<b>Execution &amp; Momentum Details:</b>`,\n  detailLines.join('\\n')\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates,\n    watchlist_html: watchlistHtml\n  }\n}];"
+        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.1. POTENTIAL BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Build fixed-width table without price columns\nconst header = 'Ticker | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = candidates.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${erStr} | ${rsiStr}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.1. POTENTIAL BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates,\n    watchlist_html: watchlistHtml\n  }\n}];"
       },
       "id": "02bab369-5b96-43da-a82f-d64717f4bbf3",
       "name": "Format1",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2100,
-        200
+        1640,
+        460
       ]
     },
     {
@@ -246,7 +246,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2,
       "position": [
-        3220,
+        2960,
         200
       ],
       "credentials": {
@@ -265,32 +265,9 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        3420,
+        3140,
         200
       ]
-    },
-    {
-      "parameters": {
-        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
-        "text": "={{ $json.order_html }}",
-        "additionalFields": {
-          "parse_mode": "HTML"
-        }
-      },
-      "id": "46527d69-35b7-49a6-8220-036f67265cff",
-      "name": "Telegram - Send mess BUY Watchlist1",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1,
-      "position": [
-        3420,
-        20
-      ],
-      "credentials": {
-        "telegramApi": {
-          "id": "3",
-          "name": "Telegram account"
-        }
-      }
     },
     {
       "parameters": {
@@ -301,8 +278,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        4080,
-        200
+        3340,
+        460
       ]
     },
     {
@@ -318,8 +295,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        4080,
-        20
+        3560,
+        460
       ],
       "credentials": {
         "telegramApi": {
@@ -337,8 +314,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        4340,
-        200
+        3760,
+        460
       ]
     },
     {
@@ -365,8 +342,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1,
       "position": [
-        300,
-        100
+        240,
+        180
       ]
     },
     {
@@ -397,8 +374,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        3880,
-        200
+        3140,
+        460
       ]
     },
     {
@@ -429,8 +406,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        1880,
-        200
+        1440,
+        460
       ]
     },
     {
@@ -461,20 +438,20 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        2560,
+        2080,
         200
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.2. PILOT BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Build fixed-width table without price columns\nconst header = 'Ticker | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = candidates.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${erStr} | ${rsiStr}`;\n});\n\n// Build detailed indicator lines without price fields\nconst detailLines = candidates.map(item => {\n  const ticker = escapeHtml(item.stock_key);\n  const s20 = Number(item.sma_20_slope_k1) || 0;\n  const rsi7 = Number(item.rsi_7) || 0;\n\n  const s20Str = `${s20 >= 0 ? '+' : ''}${s20.toFixed(2)}`;\n  const rsiTag = rsi7 >= 70 ? ' (Overbought)' : (rsi7 <= 30 ? ' (Oversold)' : '');\n\n  return `• <b>${ticker}:</b> SMA20 Slope <code>${s20Str}</code> | RSI7 <code>${rsi7.toFixed(1)}</code>${rsiTag}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.2. PILOT BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``,\n  `<b>Execution &amp; Momentum Details:</b>`,\n  detailLines.join('\\n')\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates,\n    watchlist_html: watchlistHtml\n  }\n}];"
+        "jsCode": "// Retrieve watchlist rows from previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\n// Deduplicate by stock_key (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.stock_key) {\n    uniqueMap.set(row.stock_key, row);\n  }\n}\n\n// Sort descending by expected return T+2\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => (Number(b.expected_return_t2_n20) || 0) - (Number(a.expected_return_t2_n20) || 0)\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      watchlist_html: `<b>2.2. PILOT BUY WATCHLIST</b>\\n<i>No candidate tickers matched the screening criteria.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].date_key || '';\n\n// Build fixed-width table without price columns\nconst header = 'Ticker | E[R] T+2 | RSI(7/14)';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = candidates.map(item => {\n  const ticker = String(item.stock_key).padEnd(6, ' ');\n\n  const erVal = (Number(item.expected_return_t2_n20) || 0) * 100;\n  const erStr = `${erVal >= 0 ? '+' : ''}${erVal.toFixed(2)}%`.padStart(8, ' ');\n\n  const rsi7 = Math.round(Number(item.rsi_7) || 0);\n  const rsi14 = Math.round(Number(item.rsi_14) || 0);\n  const rsiStr = `${rsi7} / ${rsi14}`.padStart(9, ' ');\n\n  return `${ticker} | ${erStr} | ${rsiStr}`;\n});\n\nconst watchlistHtml = [\n  `<b>2.2. PILOT BUY WATCHLIST</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates,\n    watchlist_html: watchlistHtml\n  }\n}];"
       },
       "id": "154c6ef2-0c95-433e-a50b-d75bd9205be5",
       "name": "Format4",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2780,
+        2280,
         200
       ]
     },
@@ -487,8 +464,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1680,
-        200
+        1240,
+        460
       ]
     },
     {
@@ -504,8 +481,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        2100,
-        0
+        1840,
+        460
       ],
       "credentials": {
         "telegramApi": {
@@ -527,8 +504,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1,
       "position": [
-        2780,
-        0
+        2500,
+        200
       ],
       "credentials": {
         "telegramApi": {
@@ -546,7 +523,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2360,
+        1880,
         200
       ]
     },
@@ -559,7 +536,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        3020,
+        2760,
         200
       ]
     },
@@ -572,9 +549,113 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        3660,
-        200
+        2920,
+        460
       ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "={{ $json.order_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "46527d69-35b7-49a6-8220-036f67265cff",
+      "name": "Telegram - Send mess Order Books",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        3340,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract trade_date from the first item of \"Set trade date\"\nconst tradeDateItem = $('Set trade_date').first();\nconst tradeDate = tradeDateItem ? tradeDateItem.json.trade_date : null;\n\nreturn [\n  {\n    json: {\n      trade_date: tradeDate\n    }\n  }\n];"
+      },
+      "id": "fe43ea96-00fa-4c8d-840d-3c06e00eb30a",
+      "name": "Set trade_date5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT *\nFROM n8n_olap.v_pivot_points\nWHERE trade_date = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  AND symbol IN (\n      SELECT stock_key\n      FROM n8n_olap.v_pilot_buy_stock\n      WHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  )\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "d9eabb41-da46-42bd-bd7e-3db6d238f276",
+      "name": "Pivot Points",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2280,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Retrieve pivot point rows from the previous node\nconst rawInput = $input.first().json;\nconst rows = rawInput.data || [];\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;');\n\nconst formatPrice = (val) => {\n  const num = Number(val);\n  return Number.isFinite(num) ? num.toFixed(2) : '0.00';\n};\n\n// Deduplicate by symbol (keeps the latest record)\nconst uniqueMap = new Map();\nfor (const row of rows) {\n  if (row.symbol) {\n    uniqueMap.set(row.symbol, row);\n  }\n}\n\n// Sort ascending by symbol ticker\nconst candidates = Array.from(uniqueMap.values()).sort(\n  (a, b) => String(a.symbol).localeCompare(String(b.symbol))\n);\n\nif (candidates.length === 0) {\n  return [{\n    json: {\n      pivot_html: `<b>PIVOT POINTS</b>\\n<i>No pivot point records found.</i>`\n    }\n  }];\n}\n\nconst reportDate = candidates[0].trade_date || '';\n\n// Build fixed-width table for pivot levels\nconst header = 'Ticker | Close  | S2     | S1     | Pivot  | R1     | R2';\nconst divider = '-'.repeat(header.length);\n\nconst tableLines = candidates.map(item => {\n  const ticker = String(item.symbol).padEnd(6, ' ');\n  const closeStr = formatPrice(item.close).padStart(6, ' ');\n  const s2Str = formatPrice(item.pivot_s2).padStart(6, ' ');\n  const s1Str = formatPrice(item.pivot_s1).padStart(6, ' ');\n  const ppStr = formatPrice(item.pivot_point).padStart(6, ' ');\n  const r1Str = formatPrice(item.pivot_r1).padStart(6, ' ');\n  const r2Str = formatPrice(item.pivot_r2).padStart(6, ' ');\n\n  return `${ticker} | ${closeStr} | ${s2Str} | ${s1Str} | ${ppStr} | ${r1Str} | ${r2Str}`;\n});\n\nconst pivotHtml = [\n  `<b>2.3. PIVOT POINTS</b>`,\n  ``,\n  `<pre><code class=\"language-text\">${escapeHtml(header)}\\n${divider}\\n${escapeHtml(tableLines.join('\\n'))}</code></pre>`,\n  ``\n].join('\\n');\n\nreturn [{\n  json: {\n    candidates,\n    pivot_html: pivotHtml\n  }\n}];"
+      },
+      "id": "9591cb36-847c-467c-9aa4-b77afb9fc4d1",
+      "name": "Format5",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2500,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "={{ $json.pivot_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "f79d648e-7925-43ca-b4c2-f1f939730329",
+      "name": "Telegram - Send mess Pivot Points",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        2700,
+        460
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -703,18 +784,7 @@
       "main": [
         [
           {
-            "node": "Telegram - Send mess BUY Watchlist1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Telegram - Send mess BUY Watchlist1": {
-      "main": [
-        [
-          {
-            "node": "Set trade_date4",
+            "node": "Telegram - Send mess Order Books",
             "type": "main",
             "index": 0
           }
@@ -846,7 +916,7 @@
       "main": [
         [
           {
-            "node": "Set trade_date3",
+            "node": "Set trade_date5",
             "type": "main",
             "index": 0
           }
@@ -874,6 +944,61 @@
           }
         ]
       ]
+    },
+    "Telegram - Send mess Order Books": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date5": {
+      "main": [
+        [
+          {
+            "node": "Pivot Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pivot Points": {
+      "main": [
+        [
+          {
+            "node": "Format5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format5": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Send mess Pivot Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Send mess Pivot Points": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -883,7 +1008,7 @@
     "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "3ae5aa1f-dbee-4fcb-805d-3d944eaa6af2",
+  "versionId": "7a86b6cb-1518-4ca1-a80a-b41f53983355",
   "id": "22",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
