@@ -1,11 +1,11 @@
 $kind: http-request
-url: http://localhost:5678/webhook-test/notification
+url: http://localhost:5678/webhook/notification
 method: POST
 body:
   type: json
   content: "{\r
 
-    \    \"trade_date\": \"2026-11-25\" // optional\r
+    \    \"trade_date\": \"2026-12-04\" // optional\r
 
     }"
 order: 15101

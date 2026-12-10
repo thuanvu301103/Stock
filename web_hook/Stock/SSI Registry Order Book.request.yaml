@@ -1,11 +1,11 @@
 $kind: http-request
-url: http://localhost:5678/webhook-test/ssi-registry-order-book
+url: http://localhost:5678/webhook/ssi-registry-order-book
 method: POST
 body:
   type: json
   content: "{\r
 
-    \    \"selected_trade_date\": \"2026-12-04\" // optional\r
+    \    \"selected_trade_date\": \"2026-12-07\" // optional\r
 
     }"
 order: 16000
