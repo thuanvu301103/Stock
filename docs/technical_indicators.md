@@ -145,6 +145,93 @@ $$RSI_{21, t} = 100 - \left( \frac{100}{1 + \frac{AG_{21, t}}{AL_{21, t}}} \righ
 
 > *Technical Constraint:* A minimum of **22 consecutive sessions** of historical closing prices (21 price change intervals) is required to compute the first valid $RSI_{21}$ value.
 
+## Log-Return Z-Score
+
+The **log-return Z-score** measures how far the current session's log return is from the mean log return over a rolling window, in standard-deviation units. It helps identify returns that are unusually large or small relative to recent history.
+
+### Log-Return
+
+Given closing prices $C_t$ and $C_{t-1}$, the log return at session $t$ is:
+
+$$r_t = \ln\left(\frac{C_t}{C_{t-1}}\right)$$
+
+### Z-Score Formula
+
+For a rolling window of $N$ log returns ending at session $t$:
+
+$$Z_{r,t} = \frac{r_t - \mu_{r,N,t}}{\sigma_{r,N,t}}$$
+
+Where:
+
+* $r_t$: The current session's log return.
+* $\mu_{r,N,t}$: The arithmetic mean of the log returns $\{r_{t-N+1}, \dots, r_t\}$.
+* $\sigma_{r,N,t}$: The standard deviation of those same $N$ log returns. The implementation must use a consistent convention (sample or population standard deviation).
+* $N$: The rolling-window size; $N = 20$ for the standard 20-session Z-score.
+
+### Arithmetic Mean Calculation
+
+$$\mu_{r,N,t} = \frac{1}{N}\sum_{i=0}^{N-1} r_{t-i}$$
+
+### Standard Deviation Calculation
+
+First calculate the squared deviations of each log return from the rolling mean. The standard deviation depends on whether the window is treated as a sample or as the entire population:
+
+**Population standard deviation:**
+
+$$\sigma_{r,N,t} = \sqrt{\frac{1}{N}\sum_{i=0}^{N-1}\left(r_{t-i} - \mu_{r,N,t}\right)^2}$$
+
+**Sample standard deviation:**
+
+$$s_{r,N,t} = \sqrt{\frac{1}{N-1}\sum_{i=0}^{N-1}\left(r_{t-i} - \mu_{r,N,t}\right)^2}$$
+
+Use the same convention consistently when calculating the Z-score. The sample formula requires $N \ge 2$.
+
+> *Technical Constraint:* Calculating the first valid $Z_{r,t}$ for $N = 20$ requires **21 consecutive closing prices**, which produce 20 log returns.
+
+### Interpretation
+
+* $Z_{r,t} = 0$: The current log return equals the rolling mean.
+* $Z_{r,t} > 0$: The current log return is above the rolling mean.
+* $Z_{r,t} < 0$: The current log return is below the rolling mean.
+* A large absolute value $|Z_{r,t}|$ indicates a return far from its recent average; it is a statistical signal, not by itself a buy or sell recommendation.
+
+If $\sigma_{r,N,t} = 0$, the Z-score formula is undefined and requires an explicit handling rule in the calculation pipeline.
+
+## RVOL (Relative Volume)
+
+**Relative Volume (RVOL)** measures how today's trading volume compares with the average trading volume over a selected lookback window. It normalizes absolute volume so that activity can be compared across stocks with different trading scales.
+
+### General Mathematical Formula
+
+$$RVOL_{n, t} = \frac{V_t}{SMAVolume_{n, t}}$$
+
+**Where:**
+
+* $V_t$: The trading volume of the current session $t$.
+* $SMAVolume_{n, t}$: The arithmetic mean of trading volume over the last $n$ sessions.
+
+$$SMAVolume_{n, t} = \frac{\sum_{i=0}^{n-1} V_{t-i}}{n}$$
+
+### RVOL 20 (Standard Relative Volume)
+
+Calculated using a 20-session volume average:
+
+$$RVOL_{20, t} = \frac{V_t}{SMAVolume_{20, t}}$$
+
+$$SMAVolume_{20, t} = \frac{V_t + V_{t-1} + V_{t-2} + \dots + V_{t-19}}{20}$$
+
+If $SMAVolume_{20, t} = 0$, $RVOL_{20, t}$ is set to $0$ to avoid division by zero.
+
+> *Technical Constraint:* A minimum of **20 consecutive sessions** of historical volume data is required to compute the first valid $RVOL_{20}$ value.
+
+### Interpretation
+
+* $RVOL = 1$: Current volume is equal to the 20-session average.
+* $RVOL > 1$: Current volume is above the 20-session average.
+* $RVOL > 2$: Current volume is more than twice the 20-session average and may indicate unusually strong participation.
+* $RVOL < 1$: Current volume is below the 20-session average.
+* $RVOL = 0$: No meaningful relative-volume value is available, or the rolling average volume is zero.
+
 ## Rolling Interquartile Range (Rolling IQR)
 
 ### General Mathematical Formula
@@ -185,3 +272,57 @@ $$IQR_{20, t} = Q_{3, 20, t} - Q_{1, 20, t}$$
 > *Technical Constraint:* A minimum of **20 consecutive sessions** of historical closing prices is required to compute the first valid $IQR_{20}$ value.
 
 ---
+
+## Money Flow Indicators
+
+### Money Flow Multiplier (MFM)
+
+The **Money Flow Multiplier** measures the position of the closing price relative to the high-low range for a specific period. It serves as a normalized weighting factor bounded between $-1$ and $+1$ to quantify buying or selling pressure within that single period.
+
+$$MFM = \frac{(Close - Low) - (High - Close)}{High - Low}$$
+
+>* **$Close$**: Closing price of the period.
+>* **$Low$**: Lowest price of the period.
+>* **$High$**: Highest price of the period.
+
+*(Note: If $High = Low$, $MFM$ is set to $0$ to avoid division by zero).*
+
+Interpretation
+
+* **$MFM > 0$**: The closing price is in the upper half of the period's range, indicating buying pressure (accumulation). A value of $+1$ occurs when $Close = High$.
+* **$MFM < 0$**: The closing price is in the lower half of the period's range, indicating selling pressure (distribution). A value of $-1$ occurs when $Close = Low$.
+* **$MFM = 0$**: The closing price is at the exact midpoint of the high-low range.
+
+### Money Flow Volume (MFV)
+
+**Money Flow Volume** quantifies the amount of volume flowing into or out of a security during a single period by weighting the period's trading volume with the Money Flow Multiplier.
+
+$$MFV = MFM \times Volume$$
+
+>* **$Volume$**: Total trading volume for the period.
+
+Interpretation
+
+* **$MFV > 0$**: Positive money flow for the period; the magnitude depends on both the closing price position and total volume.
+* **$MFV < 0$**: Negative money flow for the period.
+
+### Accumulation/Distribution Line (A/D Line)
+
+The **Accumulation/Distribution Line** is a cumulative indicator that aggregates Money Flow Volume over time. Its primary purpose is to confirm price trends and identify potential reversals through divergences between price action and money flow.
+
+$$A/D_t = A/D_{t-1} + MFV_t$$
+
+>* **$A/D_t$**: Current period's Accumulation/Distribution Line value.
+>* **$A/D_{t-1}$**: Previous period's Accumulation/Distribution Line value.
+>* **$MFV_t$**: Current period's Money Flow Volume.
+
+>*(Note: Because the A/D Line is cumulative, its absolute numerical value is arbitrary; analysts focus on its direction, slope, and trajectory).*
+
+Interpretation
+
+* **Trend Confirmation:**
+    * An uptrend in price accompanied by a rising A/D Line confirms buying pressure.
+    * A downtrend in price accompanied by a falling A/D Line confirms selling pressure.
+
+* **Bullish Divergence:** Price reaches lower lows while the A/D Line forms higher lows, indicating weakening selling pressure and potential upward reversal.
+* **Bearish Divergence:** Price reaches higher highs while the A/D Line forms lower highs, indicating weakening buying pressure and potential downward reversal.

@@ -1,17 +1,17 @@
 $kind: http-request
-url: http://localhost:5678/webhook/track-technical-indicators?start_date=2026-03-01&end_date=2026-03-15&stocks=EIC
+url: http://localhost:5678/webhook/track-technical-indicators?start_date=2026-10-01&end_date=2026-12-05
 method: POST
 queryParams:
   - key: start_date
-    value: 2026-03-01
+    value: 2026-10-01
     disabled: false
     description: YYYY-MM-dd
   - key: end_date
-    value: 2026-03-15
+    value: 2026-12-05
     disabled: false
     description: YYYY-MM-dd
   - key: stocks
-    value: EIC
-    disabled: false
-    description: ""
+    value: AMY
+    disabled: true
+    description: Leave empty for all
 order: 6000
