@@ -1,0 +1,5 @@
+services:
+  voulume-backup:
+    image: alphine:latest
+    volumes:
+      - backup:/
