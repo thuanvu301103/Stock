@@ -29,13 +29,13 @@
         },
         "options": {}
       },
-      "id": "918ce143-4977-453a-b812-5229ee9ee5c4",
+      "id": "183596e1-8dc9-4f7a-8461-ce32f71704e4",
       "name": "Request OTP",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        2820,
-        800
+        260,
+        60
       ]
     },
     {
@@ -43,13 +43,13 @@
         "amount": 10,
         "unit": "seconds"
       },
-      "id": "caedef1e-ebd3-4362-9a3e-60cd834368d2",
+      "id": "d8869ae5-ac23-4271-81f7-ae67d5699c93",
       "name": "Wait",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1,
       "position": [
-        3440,
-        780
+        880,
+        160
       ],
       "webhookId": "50f6a062-a51f-4497-9d8a-329286fb26bd"
     },
@@ -64,13 +64,13 @@
           ]
         }
       },
-      "id": "517c94f0-190b-489c-8364-d20237d7826a",
+      "id": "14d23af5-827b-4933-918b-35e489a87d76",
       "name": "IF Not Authorized",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        3220,
-        800
+        660,
+        180
       ]
     },
     {
@@ -79,13 +79,13 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "1a8d2cc4-af46-4224-8b8f-3c7de590f662",
+      "id": "3b16def9-339d-4e86-80fd-674c5ed233cd",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        2580,
-        900
+        -180,
+        260
       ],
       "webhookId": "5d738f57-c451-4a18-833b-144f59d9eb99"
     },
@@ -115,7 +115,7 @@
             },
             {
               "name": "transactionId",
-              "value": "={{ $('Request OTP').item.json.transactionId }}"
+              "value": "={{ $('Request OTP').isExecuted ? ($('Request OTP').first()?.json?.transactionId ?? null) : null }}"
             }
           ]
         },
@@ -127,37 +127,57 @@
           }
         }
       },
-      "id": "1e562149-4cd8-4151-ba10-f8efdecab4ee",
+      "id": "ab5d179f-af77-40c2-bca6-5f24566a1c63",
       "name": "Request Tokens",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        3020,
-        800
+        460,
+        180
       ]
     },
     {
       "parameters": {
         "options": {}
       },
-      "id": "a4567e54-3d83-4779-a310-ce9ffb20603b",
+      "id": "a17a3929-9252-4ac7-8b1f-51e413caab0b",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        3660,
-        820
+        1100,
+        200
       ]
     },
     {
       "parameters": {},
-      "id": "78a1e279-f658-4c79-9609-9f0fd4ced2b8",
+      "id": "cba91987-c253-4a92-8362-66fd920151b2",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        2580,
-        720
+        -180,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.query.send_otp }}",
+              "value2": "={{ 'true' }}"
+            }
+          ]
+        }
+      },
+      "id": "90ec199b-3674-4eb6-adfd-1fec817bc827",
+      "name": "IF need OTP",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        40,
+        160
       ]
     }
   ],
@@ -207,7 +227,7 @@
       "main": [
         [
           {
-            "node": "Request OTP",
+            "node": "IF need OTP",
             "type": "main",
             "index": 0
           }
@@ -229,7 +249,25 @@
       "main": [
         [
           {
+            "node": "IF need OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF need OTP": {
+      "main": [
+        [
+          {
             "node": "Request OTP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Tokens",
             "type": "main",
             "index": 0
           }
@@ -237,18 +275,18 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
+    "saveDataSuccessExecution": "none",
     "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": 300,
-    "saveDataErrorExecution": "none",
-    "saveDataSuccessExecution": "none"
+    "executionTimeout": 1800,
+    "saveExecutionProgress": false
   },
-  "versionId": "9fe6cf9c-fd1d-43da-acbd-3b39b8534c3b",
-  "id": "8",
+  "versionId": "f7151042-e221-44c2-bcf9-261f8eddf91a",
+  "id": "20",
   "meta": {
-    "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
   },
   "tags": []
 }

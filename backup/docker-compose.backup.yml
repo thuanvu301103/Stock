@@ -1,0 +1,20 @@
+services:
+  volume-backup:
+    image: alpine:3.20
+    container_name: backup
+    volumes_from:
+      - container:postgres:ro
+    volumes:
+      - ./backups:/backup
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /backup
+        TS=$$(date +"%Y%m%d_%H%M%S")
+        OUT="/backup/all_volumes_$${TS}.tar.gz"
+        tar -czf "$$OUT" /var/lib/postgresql/data /var/lib/clickhouse /data
+        tar -tzf "$$OUT" >/dev/null
+        echo "Backup completed: $$OUT"
+    restart: "no"

@@ -3,43 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.ssi.com.vn/api/v3/auth/requestOtp",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "apiKey",
-              "value": "={{ $env.SSI_API_KEY }}"
-            },
-            {
-              "name": "apiSecret",
-              "value": "={{ $env.SSI_API_SECRET }}"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "338931c3-8480-4de0-aeb9-25178d2dc470",
-      "name": "Request OTP",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        3940,
-        1840
-      ]
-    },
-    {
-      "parameters": {
         "amount": 10,
         "unit": "seconds"
       },
@@ -84,7 +47,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        3580,
+        3720,
         1800
       ],
       "webhookId": "9566971a-e458-4ca1-aed3-8fb4f9d910ca"
@@ -133,10 +96,6 @@
             {
               "name": "apiSecret",
               "value": "={{ $env.SSI_API_SECRET }}"
-            },
-            {
-              "name": "transactionId",
-              "value": "={{ $('Request OTP').item.json.transactionId }}"
             }
           ]
         },
@@ -173,7 +132,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        3800,
+        3940,
         1700
       ]
     },
@@ -341,7 +300,7 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        3580,
+        3720,
         1580
       ]
     },
@@ -421,17 +380,6 @@
   ],
   "pinData": {},
   "connections": {
-    "Request OTP": {
-      "main": [
-        [
-          {
-            "node": "Request Tokens",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Wait": {
       "main": [
         [
@@ -510,7 +458,7 @@
         ],
         [
           {
-            "node": "Request OTP",
+            "node": "Request Tokens",
             "type": "main",
             "index": 0
           }
@@ -647,11 +595,11 @@
   "active": true,
   "settings": {
     "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "none",
-    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "81495e14-4b2e-4dff-8282-c134bac2629a",
+  "versionId": "ada8d1ed-4c47-4f92-b133-0420f2b30b9c",
   "id": "21",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

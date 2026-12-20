@@ -164,7 +164,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT *\nFROM n8n_olap.v_pivot_points\nWHERE trade_date = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  AND symbol IN (\n      SELECT stock_key\n      FROM n8n_olap.v_pilot_buy_stock\n      WHERE date_key = '{{ ($json && $json.trade_date) ? $json.trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  )\nFORMAT JSON;",
+        "body": "=SELECT *\nFROM n8n_olap.v_pivot_points\nWHERE trade_date = '{{ ($json && $json.selected_trade_date) ? $json.selected_trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  AND symbol IN (\n      SELECT stock_key\n      FROM n8n_olap.v_pilot_buy_stock\n      WHERE date_key = '{{ ($json && $json.selected_trade_date) ? $json.selected_trade_date : new Date().toISOString().split(\"T\")[0] }}'\n  )\nFORMAT JSON;",
         "options": {}
       },
       "id": "254ad5b9-baa7-489c-ba93-dd2130b450f8",
@@ -298,7 +298,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "saveDataErrorExecution": "all"
   },
-  "versionId": "102e651f-7f89-4acc-8aa7-702f573e1ec3",
+  "versionId": "32b6d710-2882-45f1-84d4-12f260e6ccc0",
   "id": "18",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

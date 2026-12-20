@@ -433,3 +433,20 @@ The optimizer returns `calculated_for_date`, `symbol`, `close_price`, `expected_
 ### Purge Cold data
 1. Run workflow in n8n `n8n_workflows\Stock___Purge_Data.json`
 2. Check data in `dim_date` and `fact_market_data`/legacy `fact_stock_prices` tables as applicable
+
+## Backup
+
+```Bash
+cd backup
+```
+
+- Run backup container:
+```Bash 
+docker compose -f docker-compose.backup.yml run volume-backup
+```
+
+- Check backup
+```Bash
+mkdir -p ./restored
+tar -xzf ./backups/all_volumes_<timestamp>.tar.gz -C ./restored
+```
