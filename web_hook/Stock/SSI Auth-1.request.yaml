@@ -1,5 +1,10 @@
 $kind: http-request
 name: SSI Auth
-url: http://localhost:5678/webhook-test/ssi-auth
+url: http://localhost:5678/webhook/ssi-auth?send_otp=true
 method: GET
+queryParams:
+  - key: send_otp
+    value: "true"
+    disabled: false
+    description: ""
 order: 14000
