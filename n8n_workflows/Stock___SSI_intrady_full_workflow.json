@@ -1,0 +1,747 @@
+{
+  "name": "Stock___SSI_intrady_full_workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ssi-intraday-full-workflow",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "896cba8b-0a22-4ddc-9833-3254220f5227",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -380,
+        380
+      ],
+      "webhookId": "9027eaa2-3d58-4e53-84ad-16e1c2a6bc5d"
+    },
+    {
+      "parameters": {
+        "workflowId": "9"
+      },
+      "id": "10aba247-90f0-4435-963c-85dd00e3306c",
+      "name": "Execute Workflow - Mine Market Data",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        260,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "input2"
+      },
+      "id": "7210bd42-68f1-4c18-9224-dff10c8380aa",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        460,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "5"
+      },
+      "id": "ef9daadf-f5d0-4be3-a9f2-c4e7d552b146",
+      "name": "Execute Workflow - Technical Indicators Calculation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        640,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT * \nFROM n8n_olap.v_potential_buy_stock\nWHERE date_key = '{{ $json.trade_date }}' \nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "a805c388-e3e9-4db0-bed0-5dc315fd4390",
+      "name": "Default analyser",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "trade_date",
+              "value": "={{$json.body?.trade_date ? $json.body.trade_date : $now.toFormat('yyyy-MM-dd')}}"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": false
+        }
+      },
+      "id": "153308c0-af35-42c1-91a2-cd9f43d50141",
+      "name": "Set trade_date",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $binary.file !== undefined }}",
+              "value2": "={{ true }}"
+            }
+          ]
+        }
+      },
+      "id": "06b42943-2e08-4647-ae6b-f4992ffc0b3c",
+      "name": "IF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.first().json.data;\nconst uniqueStockKeys = [...new Set(items.map(item => item.stock_key))];\nconst resultString = uniqueStockKeys.join(',');\n\nreturn [\n  {\n    json: {\n      stock_keys_string: resultString\n    }\n  }\n];"
+      },
+      "id": "e34edb9f-06db-4e66-9839-66b2b2ef29d3",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "12"
+      },
+      "id": "017db332-2095-47ef-a0a3-171ae3912c71",
+      "name": "Execute Workflow - Mine Exchange Indices",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "input2"
+      },
+      "id": "481ad269-22e5-4937-a62d-2b962a9112fd",
+      "name": "Merge1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        460,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "13"
+      },
+      "id": "0a7b7f98-3445-4902-a269-0eabfd6e328f",
+      "name": "Execute Workflow - Track Market Flow Indicator",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        640,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "8a3c09af-9947-4780-8dce-ffb0ae8a8ee7",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "input2"
+      },
+      "id": "f3f1e4f6-3bb4-4037-8ab1-c0f5275f6359",
+      "name": "Merge2",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        860,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "15"
+      },
+      "id": "19777ab4-bfc7-44bf-9b90-3b4f41e71ab7",
+      "name": "Execute Workflow - Track Market Regime",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "input2"
+      },
+      "id": "602e43b5-2508-416f-9ee7-967303604a1b",
+      "name": "Merge3",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        840,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "5dddce52-079b-4bbb-a764-f9d77dddf211",
+      "name": "Merge4",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1560,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 2-3 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "38c8dec7-c741-43bd-93f0-dd0de7532779",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code Node: Export Data as Binary File (Form-Data / Webhook payload format)\nasync function execute() {\n    const baseHeaders = {\n        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',\n        'Accept': 'application/json, text/plain, */*',\n        'Accept-Language': 'en-US,en;q=0.9,vi;q=0.8',\n        'Referer': 'https://iboard.ssi.com.vn/',\n        'Origin': 'https://iboard.ssi.com.vn/'\n    };\n\n    try {\n        // Step 1: Initialize session and safely extract cookies\n        const portalResponse = await this.helpers.httpRequest({\n            method: 'GET',\n            url: 'https://iboard.ssi.com.vn/',\n            headers: baseHeaders,\n            resolveWithFullResponse: true,\n            returnFullResponse: true\n        });\n\n        const headers = portalResponse.headers || {};\n        const cookieKey = Object.keys(headers).find(k => k.toLowerCase() === 'set-cookie');\n        const setCookieHeader = cookieKey ? headers[cookieKey] : null;\n\n        const requestHeaders = { ...baseHeaders };\n        if (setCookieHeader) {\n            const cookieString = Array.isArray(setCookieHeader) ? setCookieHeader.join('; ') : setCookieHeader;\n            requestHeaders['Cookie'] = cookieString;\n        }\n\n        // Step 2: Fetch Exchange Indices Data\n        const indexIds = [\"VNINDEX\", \"VN30\", \"HNX30\", \"VNXALL\", \"HNXIndex\", \"HNXUpcomIndex\"];\n        const exchangeUrl = 'https://iboard-query.ssi.com.vn/exchange-index/multiple';\n        \n        let exchangeIndicesData = { code: 'ERROR', totalRecords: 0, data: [] };\n        try {\n            const exchangeResponse = await this.helpers.httpRequest({\n                method: 'POST',\n                url: exchangeUrl,\n                headers: { ...requestHeaders, 'Content-Type': 'application/json' },\n                body: { indexIds },\n                json: true\n            });\n\n            if (exchangeResponse) {\n                exchangeIndicesData = {\n                    code: 'SUCCESS',\n                    totalRecords: Array.isArray(exchangeResponse.data) ? exchangeResponse.data.length : 0,\n                    data: exchangeResponse.data || []\n                };\n            }\n        } catch (e) {\n            console.error('Exchange Indices fetch error:', e.message);\n        }\n\n        // Step 3: Fetch Market Data endpoints in parallel\n        const marketUrls = [\n            'https://iboard-query.ssi.com.vn/stock/group/VN30',\n            'https://iboard-query.ssi.com.vn/stock/exchange/hose?boardId=MAIN',\n            'https://iboard-query.ssi.com.vn/stock/exchange/hnx?boardId=MAIN',\n            'https://iboard-query.ssi.com.vn/stock/exchange/upcom?boardId=MAIN'\n        ];\n\n        let marketData = { code: 'ERROR', totalRecords: 0, data: [] };\n        const results = await Promise.all(\n            marketUrls.map(async (url) => {\n                try {\n                    return await this.helpers.httpRequest({\n                        method: 'GET',\n                        url: url,\n                        headers: requestHeaders,\n                        json: true\n                    });\n                } catch (err) {\n                    return null;\n                }\n            })\n        );\n\n        const uniqueStocksMap = new Map();\n        results.forEach(response => {\n            if (response && Array.isArray(response.data)) {\n                response.data.forEach(item => {\n                    if (item && item.stockSymbol) {\n                        uniqueStocksMap.set(item.stockSymbol, item);\n                    }\n                });\n            }\n        });\n\n        const aggregatedData = Array.from(uniqueStocksMap.values());\n        if (aggregatedData.length > 0) {\n            marketData = {\n                code: 'SUCCESS',\n                totalRecords: aggregatedData.length,\n                data: aggregatedData\n            };\n        }\n\n        const finalResult = {\n            exchangeIndicesData,\n            marketData\n        };\n\n        // Step 4: Convert JSON object to Binary File format (ready for Form-Data / Webhook body)\n        const jsonString = JSON.stringify(finalResult, null, 2);\n        const binaryBuffer = Buffer.from(jsonString, 'utf-8');\n\n        // Generate dynamic file name with current date (YYYYMMDD)\n        const now = new Date();\n        const year = now.getFullYear();\n        const month = String(now.getMonth() + 1).padStart(2, '0');\n        const day = String(now.getDate()).padStart(2, '0');\n        const fileName = `stock_master_data_${year}${month}${day}.json`;\n\n        // Return output containing both JSON summary and Binary file data property\n        return [{\n            json: {\n                status: \"SUCCESS\",\n                totalExchangeRecords: exchangeIndicesData.totalRecords,\n                totalMarketRecords: marketData.totalRecords,\n                fileName: fileName\n            },\n            binary: {\n                file: await this.helpers.prepareBinaryData(binaryBuffer, fileName, 'application/json')\n            }\n        }];\n\n    } catch (error) {\n        return [{\n            json: {\n                code: 'FATAL_ERROR',\n                message: error.message\n            }\n        }];\n    }\n}\n\nreturn await execute();"
+      },
+      "id": "6f8432df-3e96-4c61-8e82-e9e6b12209e4",
+      "name": "SSI data puller",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all();"
+      },
+      "id": "c39bacc0-cfc8-41d7-8d79-dfcbf2f84619",
+      "name": "No-op",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        60,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "19"
+      },
+      "id": "ed9b9efb-274e-4a30-99d5-36405cefdf99",
+      "name": "Execute Workflow - Stock___SSI_Registry_Order_Book",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "=body.selected_trade_date",
+              "value": "={{$json.trade_date || $now.toFormat('yyyy-MM-dd')}}"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "id": "5e8b34d5-bca6-4fc1-a615-ca5bde82541e",
+      "name": "Setup Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "id": "10035524-2c2d-4c10-89f3-bf3df0533659",
+      "name": "Merge5",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1760,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "23"
+      },
+      "id": "5c76d567-0452-40d1-9b02-9c24300bd8bf",
+      "name": "Execute Workflow - Track Stock Phase Classification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        860,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0,15,30 4 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "c0738a06-8446-4ad0-a741-ac61b48e2813",
+      "name": "Schedule Trigger1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 6-7 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "f49ec2fc-9000-4505-beeb-9e5f818d2d6e",
+      "name": "Schedule Trigger2",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "e2019edb-b5e8-42a0-ac1a-fd74eba8fc8d",
+      "name": "Schedule Trigger3",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        -480,
+        220
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "IF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - Mine Market Data": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Technical Indicators Calculation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set trade_date": {
+      "main": [
+        [
+          {
+            "node": "Default analyser",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF": {
+      "main": [
+        [
+          {
+            "node": "No-op",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set trade_date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default analyser": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - Mine Exchange Indices": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Track Market Flow Indicator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - Technical Indicators Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Execute Workflow - Track Stock Phase Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - Track Market Flow Indicator": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge3": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Track Market Regime",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge4": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge5",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - Track Market Regime": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "SSI data puller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SSI data puller": {
+      "main": [
+        [
+          {
+            "node": "No-op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No-op": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Mine Market Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Execute Workflow - Mine Exchange Indices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge5": {
+      "main": [
+        [
+          {
+            "node": "Setup Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Setup Request": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Stock___SSI_Registry_Order_Book",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger1": {
+      "main": [
+        [
+          {
+            "node": "SSI data puller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger2": {
+      "main": [
+        [
+          {
+            "node": "SSI data puller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger3": {
+      "main": [
+        [
+          {
+            "node": "SSI data puller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "executionTimeout": 1800
+  },
+  "versionId": "d47e8b5b-feb4-4cde-8b7a-bfe808da0ac6",
+  "id": "24",
+  "meta": {
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+  },
+  "tags": []
+}

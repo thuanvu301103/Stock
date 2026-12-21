@@ -99,11 +99,12 @@ The SSI full workflow runs on a weekday schedule or through its production webho
 
 #### Fact Tables
 1. **fact_market_data (Market Price & Volume)**: The central repository for Daily OHLCV (Open, High, Low, Close, Volume) data. Physically sorted by symbol and trade_date to make calculating SMA, EMA, and CMF lightning-fast.
-2. **fact_market_sentiment (Capital Flow)**: Tracks institutional and foreign movement to gauge market sentiment.
-3. **fact_technical_indicators (Technical Indicators)**: Stores pre-calculated technical indicator values derived from historical price and volume data across standard timeframes.
-4. **fact_exchange_index_histories (Exchange Index History)**: Stores historical index values, price changes, market breadth, and trading activity for Vietnam's HOSE, HNX, and UPCoM indices. The `ReplacingMergeTree` table is partitioned monthly by `time` and ordered by `(index_id, time)`. See [the exchange indices documentation](docs/exchange_indices.md) for the full column schema and covered indices; its DDL is in `clickhouse_query/create_table/create_fact_exchange_index_history.sql`.
-5. **fact_stock_phase_histories (Stock Phase History)**: Stores the daily classified stock phase. It uses text-coded shock phases (`SPIKE_UP` or `CRASH_DOWN`) and numbered phases (`PHASE_1` through `PHASE_4`), with `UNCLASSIFIED` when no rule matches.
-6. **corporate_actions** and **fact_portfolio_return_metrics**: Store corporate-action records and portfolio-return metrics.
+2. **fact_intraday_market_data (Intraday OHLCV)**: Stores one OHLCV bar per symbol for each 15-minute interval for intraday indicator calculations and backtesting. Its DDL is in `clickhouse_query/create_table/create_fact_intraday_market_data.sql`.
+3. **fact_market_sentiment (Capital Flow)**: Tracks institutional and foreign movement to gauge market sentiment.
+4. **fact_technical_indicators (Technical Indicators)**: Stores pre-calculated technical indicator values derived from historical price and volume data across standard timeframes.
+5. **fact_exchange_index_histories (Exchange Index History)**: Stores historical index values, price changes, market breadth, and trading activity for Vietnam's HOSE, HNX, and UPCoM indices. The `ReplacingMergeTree` table is partitioned monthly by `time` and ordered by `(index_id, time)`. See [the exchange indices documentation](docs/exchange_indices.md) for the full column schema and covered indices; its DDL is in `clickhouse_query/create_table/create_fact_exchange_index_history.sql`.
+6. **fact_stock_phase_histories (Stock Phase History)**: Stores the daily classified stock phase. It uses text-coded shock phases (`SPIKE_UP` or `CRASH_DOWN`) and numbered phases (`PHASE_1` through `PHASE_4`), with `UNCLASSIFIED` when no rule matches.
+7. **corporate_actions** and **fact_portfolio_return_metrics**: Store corporate-action records and portfolio-return metrics.
 
 #### Pre-calculated and Analytics Views
 1. **v_pre_calculate_market_data**: Provides pre-calculated price and volume values used by downstream calculations.
