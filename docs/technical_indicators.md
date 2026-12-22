@@ -232,6 +232,58 @@ If $SMAVolume_{20, t} = 0$, $RVOL_{20, t}$ is set to $0$ to avoid division by ze
 * $RVOL < 1$: Current volume is below the 20-session average.
 * $RVOL = 0$: No meaningful relative-volume value is available, or the rolling average volume is zero.
 
+---
+
+## VWAP (Volume Weighted Average Price)
+
+**VWAP** is an intraday benchmark that shows the average traded price weighted by traded volume. It is commonly used to identify whether the market is trading above or below the day's representative price and to measure institutional participation.
+
+### General Formula
+
+For intraday observations $i$ within the same trading session:
+
+$$VWAP_t = \frac{\sum_{i=1}^{t} P_i \times V_i}{\sum_{i=1}^{t} V_i}$$
+
+**Where:**
+
+* $P_i$: The traded or representative price for observation or bar $i$.
+* $V_i$: The incremental volume traded during observation or bar $i$.
+* $t$: The latest intraday observation or bar in the current trading session.
+
+For a bar-based intraday calculation, the representative price is typically the typical price:
+
+$$P_i = \frac{High_i + Low_i + Close_i}{3}$$
+
+The result is normally reset at the start of every trading day and is not carried across sessions.
+
+### Snapshot-Based VWAP
+
+The `n8n_olap.fact_intraday_market_data` snapshot table currently provides `matched_price`, `volume`, `trade_date`, and `timestamp`. For snapshot data, VWAP should be calculated as:
+
+$$VWAP_t =
+\frac{\sum_{i=1}^{t} matched\_price_i \times \Delta Volume_i}
+{\sum_{i=1}^{t} \Delta Volume_i}$$
+
+Where:
+
+$$\Delta Volume_i =
+\begin{cases}
+Volume_i & i = \text{first observation of the session} \\
+Volume_i - Volume_{i-1} & i > \text{first observation of the session}
+\end{cases}$$
+
+Before applying this formula, the calculation pipeline must determine whether `volume` is incremental or cumulative. If `volume` is already cumulative for a bar, the bar volume must be calculated as $\Delta Volume_i$ before weighting the matched price. If volumes are unavailable or invalid, VWAP must be set to `NULL` rather than silently calculated as an ordinary average.
+
+### Interpretation
+
+* $Price > VWAP$: The market is trading above the session's volume-weighted average price; this is generally associated with bullish intraday control.
+* $Price < VWAP$: The market is trading below VWAP; this is generally associated with bearish intraday control.
+* Price holding above VWAP with expanding volume can confirm a long trend.
+* Price holding below VWAP with expanding volume can confirm a short or defensive trend.
+* VWAP is a session-anchored benchmark: it should be recalculated for each `trade_date` and should not be accumulated across multiple sessions.
+
+> *Technical Constraint:* VWAP requires valid intraday timestamp ordering, a trading-session reset on `trade_date`, a representative price, and non-negative incremental volume. A minimum of one valid observation is sufficient to produce the initial VWAP value.
+
 ## Rolling Interquartile Range (Rolling IQR)
 
 ### General Mathematical Formula

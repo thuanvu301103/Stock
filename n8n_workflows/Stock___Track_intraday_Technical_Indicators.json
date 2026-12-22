@@ -1,0 +1,882 @@
+{
+  "name": "Stock___Track_intraday_Technical_Indicators",
+  "nodes": [
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "start_timestamp",
+              "value": "={{$json.query?.timestamp ?? $now.toFormat('yyyy-MM-dd HH:mm:ss')}}"
+            },
+            {
+              "name": "end_timestamp",
+              "value": "={{$json.query?.timestamp ?? $now.toFormat('yyyy-MM-dd HH:mm:ss')}}"
+            }
+          ]
+        },
+        "options": {
+          "dotNotation": true
+        }
+      },
+      "id": "5665bb5f-e8fd-462d-ac76-4aadc9747bcb",
+      "name": "Set time range",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        -860,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "SELECT stock_key FROM n8n_olap.dim_stock ORDER BY stock_key FORMAT JSON",
+        "options": {}
+      },
+      "id": "33a4a0ca-30cb-43ce-b460-fcb2e12cd983",
+      "name": "Get all Stock symbols",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -860,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 500,
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "4916bc49-3611-434d-9207-41708fd50acf",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        1040
+      ],
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const payload = $input.first().json;\n\nconst startTimestamp = payload.start_timestamp;\nconst endTimestamp = payload.end_timestamp;\nconst stockArr = payload.data || [];\n\nreturn stockArr.map(item => ({\n  json: {\n    stock_key: item.stock_key,\n    start_timestamp: startTimestamp,\n    end_timestamp: endTimestamp\n  }\n}));"
+      },
+      "id": "721b5bb4-4435-4b33-b718-10d94a73d785",
+      "name": "Format stocks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst stockArr = items.map(item => item.json.stock_key);\n\nconst stockStr = stockArr.map(x => \"'\" + x + \"'\").join(\",\");\n\nconst startTimestamp = items[0].json.start_timestamp;\nconst endTimestamp = items[0].json.end_timestamp;\n\nreturn [{\n  json: {\n    start_timestamp: startTimestamp,\n    end_timestamp: endTimestamp,\n    stock_keys: stockArr,\n    stock_keys_str: stockStr\n  }\n}];"
+      },
+      "id": "877f5904-dedb-4d5a-9253-2d8396975fcf",
+      "name": "Combine Stock symbol",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=SELECT \n   *,\n   (trade_date < '{{$input.first().json.start_date}}') AS window_padding  \nFROM n8n_olap.v_pre_calculate_market_data\nWHERE has([{{$input.first().json.stock_keys_str}}], stock_key)\nAND trade_date BETWEEN '{{$input.first().json.data_start_date}}' AND '{{$input.first().json.end_date}}'\nAND is_trading_day != 0\nFORMAT JSON",
+        "options": {}
+      },
+      "id": "2c81d33e-c6cf-4619-9237-cdee30b978c2",
+      "name": "Pre-calculate Market data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        240,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const smaArr = [];\nconst rows = $input.first().json.data ?? [];\n\nfor (const item of rows) {\n  if (item.window_padding === 1) continue;\n\n  const smaVolume20 = item.sum_volume_20 / 20;\n  const rvol = smaVolume20 > 0 ? item.volume / smaVolume20 : null;\n\n  const calculatedItem = {\n    trade_date: item.trade_date,\n    symbol: item.stock_key,\n    sma_20: item.sum_close_20 / 20,\n    sma_50: item.sum_close_50 / 50,\n    sma_100: item.sum_close_100 / 100,\n    sma_volume_20: smaVolume20,\n    rvol: rvol\n  };\n\n  smaArr.push(calculatedItem);\n}\n\nreturn smaArr;"
+      },
+      "id": "a19f1534-f6ae-4ab7-ba52-d4ab0a030c88",
+      "name": "SMA Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = [];\n\nfor (const item of $input.all()) {\n  records.push(item.json);\n}\n\nconst jsonEachRowString = records.map(row => JSON.stringify(row)).join('\\n');\n\nreturn {\n  json: {\n    formatted_data: jsonEachRowString\n  }\n};"
+      },
+      "id": "745aa0ca-1e92-4edd-8a01-cd9fa61c47f1",
+      "name": "Combine Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "data = $input.first().json.data;\n\n// Distribute raw data rows into groups by stock_key\ngrouped = {};\nfor (const item of data) {\n  if (!grouped[item.stock_key]) grouped[item.stock_key] = [];\n  grouped[item.stock_key].push(item);\n}\n\nperiods = [7, 14, 21];\nrsiArr = [];\n\nfor (const symbol in grouped) {\n  rows = grouped[symbol].sort((a, b) => new Date(a.trade_date) - new Date(b.trade_date));\n\n  state = {};\n  for (const p of periods) {\n    state[p] = { ag: null, al: null, sumGain: 0, sumLoss: 0 };\n  }\n\n  rows.forEach((item, i) => {\n    rowsSeen = i + 1;\n    calculatedItem = {\n      trade_date: item.trade_date,\n      symbol: symbol\n    };\n\n    for (const p of periods) {\n      state[p].sumGain += item.gain;\n      state[p].sumLoss += item.loss;\n\n      if (rowsSeen < p) {\n        calculatedItem['rsi_' + p] = null;\n        continue;\n      }\n\n      if (rowsSeen === p) {\n        // Seed: initial average gain/loss over the first n periods\n        state[p].ag = state[p].sumGain / p;\n        state[p].al = state[p].sumLoss / p;\n      } else {\n        // Wilder's smoothing recursion\n        state[p].ag = (state[p].ag * (p - 1) + item.gain) / p;\n        state[p].al = (state[p].al * (p - 1) + item.loss) / p;\n      }\n\n      ag = state[p].ag;\n      al = state[p].al;\n      calculatedItem['rsi_' + p] = al === 0 ? (ag === 0 ? 50 : 100) : 100 - (100 / (1 + (ag / al)));\n    }\n    if (item.window_padding != 1) rsiArr.push(calculatedItem);\n  });\n}\n\nreturn rsiArr;"
+      },
+      "id": "9b0fcfd2-165a-43dc-aabb-e35b5965d731",
+      "name": "RSI Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e7fd877d-976d-4659-82a1-52f69bea8ed7",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        680,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "//const daysToSubtract = 150;\n\nfor (const item of $input.all()) {\n  const originalDate = new Date(item.json.start_timestamp);\n  item.json.data_start_date = originalDate.toISOString().split('T')[0];\n}\n\nreturn $input.all();"
+      },
+      "id": "08716781-48bb-4493-a287-2b50def007d8",
+      "name": "Set data start time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        80,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function getPercentile(arr, percentile) {\n  if (arr.length === 0) return 0;\n  if (arr.length === 1) return arr[0];\n\n  const sorted = [...arr].sort((a, b) => a - b);\n  const index = (sorted.length - 1) * percentile;\n  const lower = Math.floor(index);\n  const upper = Math.ceil(index);\n  const weight = index - lower;\n\n  if (upper >= sorted.length) return sorted[sorted.length - 1];\n  return sorted[lower] * (1 - weight) + sorted[upper] * weight;\n}\n\nconst windowSize = 20;\n\n// Extract rows array from ClickHouse JSON wrapper ($input.first().json.data)\nlet inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\ninputData = inputDataCleaned;\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  let prevDaysSinceVolumeOutlier = stockItems[0].days_since_volume_outlier;\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n\n    const startIndex = Math.max(0, i - windowSize + 1);\n    const windowVolumes = stockItems\n      .slice(startIndex, i + 1)\n      .map((d) => parseFloat(d.volume) || 0);\n\n    const p25 = getPercentile(windowVolumes, 0.25);\n    const p75 = getPercentile(windowVolumes, 0.75);\n    const iqr = p75 - p25;\n    const upperBound = p75 + 1.5 * iqr;\n    const lowerBound = p25 - 1.5 * iqr;\n    const currentVolume = parseFloat(currentItem.volume) || 0;\n\n    let signalVolumeOutlier = 0;\n    if (currentVolume > upperBound) {\n      signalVolumeOutlier = 1;\n    } else if (currentVolume < lowerBound) {\n      signalVolumeOutlier = -1;\n    }\n\n    let daysSinceVolumeOutlier = prevDaysSinceVolumeOutlier\n    if (signalVolumeOutlier == 0) {\n      if (i != 0) daysSinceVolumeOutlier += 1;\n    } else {\n      daysSinceVolumeOutlier = 0;\n    }\n    prevDaysSinceVolumeOutlier = daysSinceVolumeOutlier;\n\n    if (Number(currentItem.window_padding) === 0) {\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          //volume_iqr_p25: Number(p25.toFixed(4)),\n          //volume_iqr_p75: Number(p75.toFixed(4)),\n          //volume_rolling_iqr: Number(iqr.toFixed(4)),\n          signal_volume_outlier: signalVolumeOutlier,\n          days_since_volume_outlier: daysSinceVolumeOutlier\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "50bd8337-22ea-41c4-b180-c49ba72fcd88",
+      "name": "Volume IQR Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ee23d429-b71c-42d9-9890-f0e0d892bf63",
+      "name": "Merge1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        740,
+        860
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=INSERT INTO n8n_olap.fact_technical_indicators FORMAT JSONEachRow\n{{$input.first().json.formatted_data}}",
+        "options": {}
+      },
+      "id": "89df0e5c-1798-420c-a77c-7d15c148d567",
+      "name": "Insert Technical Indicators table",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1320,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = [];\n\nfor (const item of $input.all()) {\n  records.push(item.json);\n}\n\nconst jsonEachRowString = records.map(row => JSON.stringify(row)).join('\\n');\n\nreturn {\n  json: {\n    formatted_data: jsonEachRowString\n  }\n};"
+      },
+      "id": "ce64a6de-1720-4585-9b7f-fa0dfe4639d7",
+      "name": "Combine Calculation1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=INSERT INTO n8n_olap.fact_portfolio_return_metrics FORMAT JSONEachRow\n{{$input.first().json.formatted_data}}",
+        "options": {}
+      },
+      "id": "910862ca-569b-4665-b4d7-41804f0a3b34",
+      "name": "Insert Technical Indicators table1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1320,
+        1300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9da6c54d-04c8-479c-a5a9-cef2652a5c44",
+      "name": "Merge2",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "track-intraday-technical-indicators",
+        "responseMode": "lastNode",
+        "responseData": "noData",
+        "options": {}
+      },
+      "id": "f480c54d-737a-42d3-bd06-4d1026c23336",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        1120
+      ],
+      "webhookId": "b9ce9c2f-a690-4121-a6dc-76f8a885a7a9"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "48fb3586-49bb-4ab4-835f-17cc9f311eb3",
+      "name": "Merge3",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        -640,
+        1040
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Helper: Calculates the Arithmetic Mean\n */\nfunction getMean(arr) {\n  if (arr.length === 0) return 0;\n  const sum = arr.reduce((acc, val) => acc + val, 0);\n  return sum / arr.length;\n}\n\n/**\n * Helper: Calculates the Sample Standard Deviation\n */\nfunction getSampleStdDev(arr) {\n  if (arr.length <= 1) return 0;\n  const mean = getMean(arr);\n  const variance = arr.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / (arr.length - 1);\n  return Math.sqrt(variance);\n}\n\nconst windowSize = 20;\n\n// Extract rows array from ClickHouse JSON response ($input.first().json.data)\nconst inputData = $input.first()?.json?.data || [];\n\n// Group items by stock symbol (stock_key)\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock series\nfor (const stock in groupedData) {\n  // Sort time series in ascending order\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  // STEP 1: Compute log_return_t2 for each trade session: log(close_t / close_{t-2})\n  const series = stockItems.map((item, index) => {\n    const closeCurr = parseFloat(item.close) || 0;\n    \n    let logReturnT2 = 0;\n    if (index >= 2) {\n      const closeLag2 = parseFloat(stockItems[index - 2].close) || 0;\n      if (closeLag2 > 0 && closeCurr > 0) {\n        logReturnT2 = Math.log(closeCurr / closeLag2);\n      }\n    }\n\n    return {\n      trade_date: item.trade_date,\n      symbol: item.stock_key,\n      close_price: closeCurr,\n      log_return_t2: logReturnT2,\n      window_padding: item.window_padding\n    };\n  });\n\n  // STEP 2: Compute metrics STRICTLY when window_padding === 0\n  for (let i = 0; i < series.length; i++) {\n    const curr = series[i];\n\n    // Evaluate ONLY when window_padding is strictly 0\n    if (Number(curr.window_padding) === 0) {\n      // 20-period rolling window slice (ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)\n      const startIndex = Math.max(0, i - windowSize + 1);\n      const windowSlice = series.slice(startIndex, i + 1);\n      const windowReturns = windowSlice.map((d) => d.log_return_t2);\n\n      const expectedReturn = getMean(windowReturns);\n      const volatility = getSampleStdDev(windowReturns);\n\n      // Map output fields directly to n8n_olap.fact_portfolio_return_metrics schema\n      outputItems.push({\n        json: {\n          symbol: curr.symbol,\n          trade_date: curr.trade_date,\n          close_price: Number(curr.close_price.toFixed(4)),\n          log_return_t2: Number(curr.log_return_t2.toFixed(6)),\n          expected_return_t2_n20: Number(expectedReturn.toFixed(6)),\n          volatility_t2_n20: Number(volatility.toFixed(6))\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "77d43762-243c-4a15-9fab-0fdb59b86820",
+      "name": "Portfolio Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        1300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a9da16d4-725f-43ba-81b8-6535d4600959",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {};"
+      },
+      "id": "8752bd27-21ba-4358-9408-a5efc52d0002",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -100,
+        1240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.query.stocks != undefined}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "2a3121ed-2479-4de4-8502-db3200d987cd",
+      "name": "IF",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -1060,
+        1240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stocksStr = $input.first().json.query.stocks;\n\nconst stocksArray = stocksStr\n  .split(',')\n  .map(s => ({ \"stock_key\": s.trim()}))\n  .filter(Boolean);\n\nreturn {\n  json: {\n    data: stocksArray\n  }\n};\n\n"
+      },
+      "id": "0571f366-c260-43fe-93c8-fb7cce9f0c94",
+      "name": "Parse Stock symbols",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -860,
+        1340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\ninputData = inputDataCleaned;\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputData) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n\n  let prevAd = stockItems[0].ad;\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    if (Number(currentItem.window_padding) === 0) {\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          mfm: currentItem.mfm,\n          mfv: currentItem.mfv,\n          ad: prevAd + currentItem.mfv\n        }\n      });\n      prevAd = prevAd + currentItem.mfv;\n    } else {\n      prevAd = currentItem.ad\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "7a238fd0-4396-465c-afc3-edf1d2df54af",
+      "name": "Money Flow Indicators Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "85491852-ecd2-4b9a-93b6-a5b3ad5cf27f",
+      "name": "Merge4",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * Computes the rolling Z-score of the latest log return over a window of size N.\n *\n * @param {number[]} logReturns - Chronological array of valid finite log returns.\n * @param {number} windowSize - Rolling window length N (default: 20).\n * @param {boolean} useSampleStd - True for sample standard deviation (N - 1), false for population (N).\n * @returns {number|null} Z-score value or null when window is incomplete or variance is invalid.\n */\nfunction calculateLogReturnZScore(logReturns, windowSize = 20, useSampleStd = false) {\n  if (!Array.isArray(logReturns) || windowSize < 1) {\n    return null;\n  }\n  if (useSampleStd && windowSize < 2) {\n    return null;\n  }\n  if (logReturns.length < windowSize) {\n    return null;\n  }\n\n  const windowSlice = logReturns.slice(-windowSize);\n  const currentLogReturn = windowSlice[windowSlice.length - 1];\n\n  let sum = 0;\n  for (let i = 0; i < windowSlice.length; i++) {\n    sum += windowSlice[i];\n  }\n  const mean = sum / windowSize;\n\n  let squaredDiffSum = 0;\n  for (let i = 0; i < windowSlice.length; i++) {\n    const diff = windowSlice[i] - mean;\n    squaredDiffSum += diff * diff;\n  }\n\n  const denominator = useSampleStd ? windowSize - 1 : windowSize;\n  const variance = squaredDiffSum / denominator;\n  const stdDev = Math.sqrt(variance);\n\n  if (!Number.isFinite(stdDev) || stdDev === 0) {\n    return null;\n  }\n\n  return (currentLogReturn - mean) / stdDev;\n}\n\nconst WINDOW_SIZE = 20;\nconst USE_SAMPLE_STD = false;\n\nlet inputData = $input.first()?.json?.data || [];\n\nconst uniqueMap = new Map();\nfor (const item of inputData) {\n  const key = `${item.stock_key}_${item.trade_date}`;\n  if (!uniqueMap.has(key)) {\n    uniqueMap.set(key, item);\n  }\n}\nconst inputDataCleaned = Array.from(uniqueMap.values());\n\n// Group items by stock_key\nconst groupedData = {};\nfor (const item of inputDataCleaned) {\n  const stock = item.stock_key;\n  if (!groupedData[stock]) {\n    groupedData[stock] = [];\n  }\n  groupedData[stock].push(item);\n}\n\nconst outputItems = [];\n\n// Process each stock group\nfor (const stock in groupedData) {\n  const stockItems = groupedData[stock].sort(\n    (a, b) => new Date(a.trade_date) - new Date(b.trade_date)\n  );\n  \n  const validLogReturns = [];\n\n  for (let i = 0; i < stockItems.length; i++) {\n    const currentItem = stockItems[i];\n    const rawLogReturn = Number(currentItem.log_return);\n    const hasValidLogReturn =\n      currentItem.log_return !== null &&\n      currentItem.log_return !== undefined &&\n      Number.isFinite(rawLogReturn);\n\n    if (hasValidLogReturn) {\n      validLogReturns.push(rawLogReturn);\n    }\n\n    const logReturnZScore20 = hasValidLogReturn\n      ? calculateLogReturnZScore(validLogReturns, WINDOW_SIZE, USE_SAMPLE_STD)\n      : null;\n\n    if (Number(currentItem.window_padding) === 0) {\n\n      outputItems.push({\n        json: {\n          trade_date: currentItem.trade_date,\n          symbol: currentItem.stock_key,\n          log_return: hasValidLogReturn ? rawLogReturn : null,\n          z_score: logReturnZScore20\n        }\n      });\n    }\n  }\n}\n\nreturn outputItems;"
+      },
+      "id": "38cee15c-2458-48dc-b897-4335bfd22dc5",
+      "name": "Z-score Calculation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        460,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "trade_date",
+              "field2": "trade_date"
+            },
+            {
+              "field1": "symbol",
+              "field2": "symbol"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1e3e0123-70d6-46c6-8519-ff7b537bb0a6",
+      "name": "Merge5",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        540
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get all Stock symbols": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [
+          {
+            "node": "Combine Stock symbol",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Stock symbol": {
+      "main": [
+        [
+          {
+            "node": "Set data start time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set time range": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-calculate Market data": {
+      "main": [
+        [
+          {
+            "node": "RSI Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "SMA Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Volume IQR Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Portfolio Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Money Flow Indicators Calculation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Z-score Calculation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMA Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Calculation": {
+      "main": [
+        [
+          {
+            "node": "Insert Technical Indicators table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSI Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Set data start time": {
+      "main": [
+        []
+      ]
+    },
+    "Volume IQR Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Insert Technical Indicators table": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Calculation1": {
+      "main": [
+        [
+          {
+            "node": "Insert Technical Indicators table1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Technical Indicators table1": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set time range",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge3": {
+      "main": [
+        [
+          {
+            "node": "Format stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Portfolio Calculation": {
+      "main": [
+        [
+          {
+            "node": "Combine Calculation1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set time range",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get all Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF": {
+      "main": [
+        [
+          {
+            "node": "Parse Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get all Stock symbols",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Stock symbols": {
+      "main": [
+        [
+          {
+            "node": "Merge3",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Format stocks": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Money Flow Indicators Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge4": {
+      "main": [
+        [
+          {
+            "node": "Merge5",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Z-score Calculation": {
+      "main": [
+        [
+          {
+            "node": "Merge5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge5": {
+      "main": [
+        [
+          {
+            "node": "Combine Calculation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1
+  },
+  "versionId": "71da53fc-5426-4a2d-aacd-76e2ba5aaeec",
+  "id": "26",
+  "meta": {
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+  },
+  "tags": []
+}

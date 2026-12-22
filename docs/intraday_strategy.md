@@ -6,14 +6,14 @@ Intraday market snapshots are collected by `n8n_workflows/Stock___Mine_intraday_
 
 The data fields currently available are `symbol`, `trade_date`, `timestamp`, `open`, `high`, `low`, `matched_price`, `volume`, and `trading_value`. The source payload is not transformed into fixed 15-minute bars and the workflow does not calculate VWAP, EMA, RSI, ATR, or Pivot levels. Those indicators are strategy concepts until corresponding calculations are implemented over this snapshot table.
 
-The full intraday workflow is `n8n_workflows/Stock___SSI_intraday_full_workflow.json` (the export must not be confused with the older misspelled filename). It schedules SSI snapshot collection, technical/stock-phase processing, and related analysis through n8n sub-workflows. Use the active schedules and workflow IDs in the exported JSON as the operational source of truth.
+The full intraday workflow is `n8n_workflows/Stock___SSI_intraday_full_workflow.json`. It schedules SSI snapshot collection, technical/stock-phase processing, and related analysis through n8n sub-workflows. Use the active schedules and workflow IDs in the exported JSON as the operational source of truth.
 
 In intraday trading, using too many indicators simultaneously causes signal noise and conflicting information. An effective system typically requires **3 to 4 indicators from distinct functional groups** that complement each other: reference price levels, trend direction, momentum, and volume/volatility.
 
 ### 1. Value Areas and Support/Resistance (Price Levels)
 
 * **VWAP (Volume Weighted Average Price):** The standard intraday benchmark. VWAP shows the average price at which institutional capital has traded during the session.
-* *Application:* Price above VWAP favors long positions; price below VWAP favors short positions or staying cautious. VWAP also acts as a strong dynamic support and resistance line.
+> *Application:* Price above VWAP favors long positions; price below VWAP favors short positions or staying cautious. VWAP also acts as a strong dynamic support and resistance line.
 
 
 * **Pivot Points & Intraday Support/Resistance:** Levels such as Pivot (P), S1, S2, R1, and R2 calculated from the previous session's data (High, Low, Close) pre-define potential zones for limit orders or take-profit targets. You can combine these with the Previous Day High/Low and the Opening Range (the first 15–30 minutes of the session).
