@@ -5,46 +5,31 @@
       "parameters": {
         "jsCode": "return [\n  {\n    json: {\n      body: items\n        .map(item => JSON.stringify(item.json))\n        .join('\\n')\n    }\n  }\n];\n"
       },
-      "id": "8d2e8505-8c2a-4e54-abeb-6176d3eaa47f",
+      "id": "56da4d62-525e-4f63-9712-e60e252c0382",
       "name": "Format",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        560,
-        600
+        1740,
+        700
       ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "http://clickhouse:8123/?user=n8n&password=n8n_pass&query=OPTIMIZE TABLE n8n_olap.fact_stock_prices FINAL",
-        "options": {}
-      },
-      "id": "80ca11d7-7dec-457a-97a5-ab1c54b6e8d6",
-      "name": "Remove duplication",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        960,
-        600
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://clickhouse:8123/?user=n8n&password=n8n_pass&query=INSERT INTO n8n_olap.fact_stock_prices FORMAT JSONEachRow",
+        "url": "http://clickhouse:8123/?user=n8n&password=n8n_pass&query=INSERT INTO n8n_olap.fact_intraday_market_data FORMAT JSONEachRow",
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ $json.body }}",
         "options": {}
       },
-      "id": "bd93c4ba-4b1b-4a7b-8314-094f3966df38",
+      "id": "70fe15da-8f15-4b9c-a8ed-72fcbca3ae5e",
       "name": "Insert Price data",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        760,
-        600
+        1940,
+        700
       ]
     },
     {
@@ -57,27 +42,27 @@
           "binaryData": true
         }
       },
-      "id": "6bbb0a73-9799-485f-b90d-e359a0afcf78",
+      "id": "007f6cff-411e-4e90-a7c3-a43cb4ceb3e4",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -260,
-        620
+        920,
+        720
       ],
       "webhookId": "cbd96c33-7364-4aae-b777-5f9fb236667c"
     },
     {
       "parameters": {
-        "jsCode": "const inputData = $input.first().json;\nconst items = inputData.marketData.data;\n\n// Validate that the data property contains an array\nif (!Array.isArray(items)) {\n    return [];\n}\n\n// Map rows directly into the ClickHouse table schema\nreturn items.map(item => {\n    return {\n        json: {\n            symbol: String(item.stockSymbol || \"\"),\n            open: (parseFloat(item.openPrice) / 1000) || 0.0,\n            high: (parseFloat(item.highest) / 1000) || 0.0,\n            low: (parseFloat(item.lowest) / 1000) || 0.0,\n            close: (parseFloat(item.matchedPrice) / 1000) || 0.0,\n            adj_close: (parseFloat(item.matchedPrice) / 1000) || 0.0,\n            volume: parseInt(item.nmTotalTradedQty, 10) || 0,\n            trading_value: (parseFloat(item.nmTotalTradedValue) / 1000000) || 0.0\n        }\n    };\n});"
+        "jsCode": "const inputData = $input.first().json;\nconst items = inputData.marketData.data;\n\n// Validate that the data property contains an array\nif (!Array.isArray(items)) {\n    return [];\n}\n\n// Map rows directly into the ClickHouse table schema\nreturn items.map(item => {\n    return {\n        json: {\n            symbol: String(item.stockSymbol || \"\"),\n            open: (parseFloat(item.openPrice) / 1000) || 0.0,\n            high: (parseFloat(item.highest) / 1000) || 0.0,\n            low: (parseFloat(item.lowest) / 1000) || 0.0,\n            matched_price: (parseFloat(item.matchedPrice) / 1000) || 0.0,\n            //adj_close: (parseFloat(item.matchedPrice) / 1000) || 0.0,\n            volume: parseInt(item.nmTotalTradedQty, 10) || 0,\n            trading_value: (parseFloat(item.nmTotalTradedValue) / 1000000) || 0.0\n        }\n    };\n});"
       },
-      "id": "c81d9fed-a7ae-42fc-a91b-5d371b5cf765",
+      "id": "6721d899-95ef-4104-845e-4e8ae36f89c3",
       "name": "Format object",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        160,
-        620
+        1340,
+        720
       ]
     },
     {
@@ -87,7 +72,7 @@
           "string": [
             {
               "name": "trade_date",
-              "value": "={{$json.body?.trade_date ? $json.body.trade_date : $now.toFormat('yyyy-MM-dd')}}"
+              "value": "={{$now.toFormat('yyyy-MM-dd')}}"
             }
           ]
         },
@@ -95,13 +80,13 @@
           "dotNotation": false
         }
       },
-      "id": "4d738fca-5899-4eab-b6d0-440cb5755251",
+      "id": "450cd7d0-058f-4539-a6b3-2ff0ec9e041e",
       "name": "Set trade_date",
       "type": "n8n-nodes-base.set",
       "typeVersion": 2,
       "position": [
-        -40,
-        460
+        1140,
+        560
       ]
     },
     {
@@ -110,37 +95,58 @@
         "combinationMode": "multiplex",
         "options": {}
       },
-      "id": "743c1f2a-e97f-4a7f-bdc6-6e1ce97134cb",
+      "id": "1a158bb4-f063-4487-ba66-2fc9dbacdb5e",
       "name": "Merge",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 2.1,
       "position": [
-        360,
-        600
+        1540,
+        700
       ]
     },
     {
       "parameters": {
         "jsCode": "// Extract text content from binary file property\nconst binaryPropertyName = 'file'; // Change to match your binary property name\n\nif (!items[0].binary || !items[0].binary[binaryPropertyName]) {\n  throw new Error(`Binary property \"${binaryPropertyName}\" not found in input.`);\n}\n\n// Convert base64 data to string\nconst base64Data = items[0].binary[binaryPropertyName].data;\nconst jsonText = Buffer.from(base64Data, 'base64').toString('utf-8');\n\n// Parse string to JSON object\nconst parsedData = JSON.parse(jsonText);\n\nreturn {\n  json: parsedData\n};"
       },
-      "id": "048ee788-5735-4977-b966-b6b73558e18a",
+      "id": "0243e950-f590-4f79-899c-1dace608be17",
       "name": "Read file",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        -40,
-        620
+        1140,
+        720
       ]
     },
     {
       "parameters": {},
-      "id": "e0798a33-fe23-48b1-9f6a-4633b836b8c8",
+      "id": "2203078c-3b9a-4a8e-a746-4e5ee77390ac",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        -260,
-        460
+        920,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "timestamp",
+              "value": "={{$now.toFormat('yyyy-MM-dd HH:mm:ss')}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8e045d74-4205-4559-b1ca-b891f3f1b862",
+      "name": "Set timestamp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        560
       ]
     }
   ],
@@ -159,13 +165,7 @@
     },
     "Insert Price data": {
       "main": [
-        [
-          {
-            "node": "Remove duplication",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Webhook": {
@@ -188,7 +188,7 @@
       "main": [
         [
           {
-            "node": "Merge",
+            "node": "Set timestamp",
             "type": "main",
             "index": 0
           }
@@ -243,18 +243,30 @@
           }
         ]
       ]
+    },
+    "Set timestamp": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner",
-    "saveManualExecutions": false,
-    "saveDataSuccessExecution": "none"
+    "executionTimeout": -1
   },
-  "versionId": "f3c59050-1a81-43de-8b25-a60021d3d3b2",
-  "id": "25",
+  "versionId": "702dad4e-99c0-4834-adb9-0f4a799e04c3",
+  "id": "16",
   "meta": {
-    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+    "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
   },
   "tags": []
 }

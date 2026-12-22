@@ -1,5 +1,13 @@
 ## Part 1: Essential Indicators for an Intraday Strategy
 
+## Implementation in This Repository
+
+Intraday market snapshots are collected by `n8n_workflows/Stock___Mine_intraday_Market_Data_SSI_json.json`. The webhook or workflow-trigger entry point reads the SSI `marketData.data` array, converts price fields to the project's price unit, adds the current `trade_date` and `timestamp`, and inserts rows into `n8n_olap.fact_intraday_market_data`.
+
+The data fields currently available are `symbol`, `trade_date`, `timestamp`, `open`, `high`, `low`, `matched_price`, `volume`, and `trading_value`. The source payload is not transformed into fixed 15-minute bars and the workflow does not calculate VWAP, EMA, RSI, ATR, or Pivot levels. Those indicators are strategy concepts until corresponding calculations are implemented over this snapshot table.
+
+The full intraday workflow is `n8n_workflows/Stock___SSI_intraday_full_workflow.json` (the export must not be confused with the older misspelled filename). It schedules SSI snapshot collection, technical/stock-phase processing, and related analysis through n8n sub-workflows. Use the active schedules and workflow IDs in the exported JSON as the operational source of truth.
+
 In intraday trading, using too many indicators simultaneously causes signal noise and conflicting information. An effective system typically requires **3 to 4 indicators from distinct functional groups** that complement each other: reference price levels, trend direction, momentum, and volume/volatility.
 
 ### 1. Value Areas and Support/Resistance (Price Levels)

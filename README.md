@@ -99,7 +99,7 @@ The SSI full workflow runs on a weekday schedule or through its production webho
 
 #### Fact Tables
 1. **fact_market_data (Market Price & Volume)**: The central repository for Daily OHLCV (Open, High, Low, Close, Volume) data. Physically sorted by symbol and trade_date to make calculating SMA, EMA, and CMF lightning-fast.
-2. **fact_intraday_market_data (Intraday OHLCV)**: Stores one OHLCV bar per symbol for each 15-minute interval for intraday indicator calculations and backtesting. Its DDL is in `clickhouse_query/create_table/create_fact_intraday_market_data.sql`.
+2. **fact_intraday_market_data (Intraday SSI Snapshots)**: Stores timestamped SSI intraday market snapshots, with `open`, `high`, `low`, `matched_price`, `volume`, and `trading_value` for each symbol and trade date. The DDL is in `clickhouse_query/create_table/create_fact_intraday_market_data.sql`.
 3. **fact_market_sentiment (Capital Flow)**: Tracks institutional and foreign movement to gauge market sentiment.
 4. **fact_technical_indicators (Technical Indicators)**: Stores pre-calculated technical indicator values derived from historical price and volume data across standard timeframes.
 5. **fact_exchange_index_histories (Exchange Index History)**: Stores historical index values, price changes, market breadth, and trading activity for Vietnam's HOSE, HNX, and UPCoM indices. The `ReplacingMergeTree` table is partitioned monthly by `time` and ordered by `(index_id, time)`. See [the exchange indices documentation](docs/exchange_indices.md) for the full column schema and covered indices; its DDL is in `clickhouse_query/create_table/create_fact_exchange_index_history.sql`.
