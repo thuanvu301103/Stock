@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS n8n_olap.fact_intraday_market_data (
     high Float32,
     low Float32,
     matched_price Float32,
+    --- Cumulative Volume
     volume UInt64,
+    --- Cumulative Trading value
     trading_value Float64,
     updated_at DateTime DEFAULT now()
 )
