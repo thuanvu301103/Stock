@@ -149,7 +149,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const hoursToSubtract = 2;\nconst msToSubtract = hoursToSubtract * 60 * 60 * 1000;\n\nfunction formatLocalDate(date) {\n  const pad = (n) => String(n).padStart(2, '0');\n  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;\n}\n\nfor (const item of $input.all()) {\n  const raw = String(item.json.start_timestamp ?? '').trim();\n  const normalized = raw.replace(' ', 'T');\n  const originalDate = new Date(normalized);\n\n  if (Number.isNaN(originalDate.getTime())) {\n    throw new Error(`Invalid start_timestamp: ${item.json.start_timestamp}`);\n  }\n\n  const shiftedDate = new Date(originalDate.getTime() - msToSubtract);\n  item.json.data_start_date = formatLocalDate(shiftedDate);\n}\n\nreturn $input.all();"
+        "jsCode": "const hoursToSubtract = 2;\n\nfunction parseWallClockToUtcMs(str) {\n  const m = String(str).trim().match(\n    /^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?/\n  );\n  if (!m) return NaN;\n  const [, y, mo, d, h, mi, s = '0'] = m.map(Number);\n  return Date.UTC(y, mo - 1, d, h, mi, s);\n}\n\nfunction formatUtcDate(ms) {\n  const d = new Date(ms);\n  const pad = (n) => String(n).padStart(2, '0');\n  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;\n}\n\nfor (const item of $input.all()) {\n  const raw = item.json.start_timestamp ?? '';\n  const baseMs = parseWallClockToUtcMs(raw);\n\n  if (Number.isNaN(baseMs)) {\n    throw new Error(`Invalid start_timestamp: ${raw}`);\n  }\n\n  const shiftedMs = baseMs - hoursToSubtract * 60 * 60 * 1000;\n  item.json.data_start_date = formatUtcDate(shiftedMs);\n}\n\nreturn $input.all();\n"
       },
       "id": "eef2517c-9e5f-4683-a8d3-e24773c72813",
       "name": "Set data start time",
@@ -574,7 +574,7 @@
     "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "bd194a0f-71ad-4ba0-b71c-ec87354a5557",
+  "versionId": "ab1ab325-0a04-4681-a25f-d99f566b6203",
   "id": "17",
   "meta": {
     "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
