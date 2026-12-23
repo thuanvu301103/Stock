@@ -8,11 +8,11 @@
           "string": [
             {
               "name": "start_timestamp",
-              "value": "={{$json.query?.timestamp ?? $now.toFormat('yyyy-MM-dd HH:mm:ss')}}"
+              "value": "={{ ($json.query && $json.query.timestamp) || $now.toFormat('yyyy-MM-dd HH:mm:ss') }}"
             },
             {
               "name": "end_timestamp",
-              "value": "={{$json.query?.timestamp ?? $now.toFormat('yyyy-MM-dd HH:mm:ss')}}"
+              "value": "={{ ($json.query && $json.query.timestamp) || $now.toFormat('yyyy-MM-dd HH:mm:ss') }}"
             }
           ]
         },
@@ -63,6 +63,7 @@
     },
     {
       "parameters": {
+        "batchSize": 500,
         "options": {
           "reset": false
         }
@@ -148,7 +149,7 @@
     },
     {
       "parameters": {
-        "jsCode": "//const daysToSubtract = 150;\n\nfor (const item of $input.all()) {\n  const originalDate = new Date(item.json.start_timestamp);\n  item.json.data_start_date = originalDate.toISOString().split('T')[0];\n}\n\nreturn $input.all();"
+        "jsCode": "const hoursToSubtract = 2;\nconst msToSubtract = hoursToSubtract * 60 * 60 * 1000;\n\nfunction formatLocalDate(date) {\n  const pad = (n) => String(n).padStart(2, '0');\n  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;\n}\n\nfor (const item of $input.all()) {\n  const raw = String(item.json.start_timestamp ?? '').trim();\n  const normalized = raw.replace(' ', 'T');\n  const originalDate = new Date(normalized);\n\n  if (Number.isNaN(originalDate.getTime())) {\n    throw new Error(`Invalid start_timestamp: ${item.json.start_timestamp}`);\n  }\n\n  const shiftedDate = new Date(originalDate.getTime() - msToSubtract);\n  item.json.data_start_date = formatLocalDate(shiftedDate);\n}\n\nreturn $input.all();"
       },
       "id": "eef2517c-9e5f-4683-a8d3-e24773c72813",
       "name": "Set data start time",
@@ -223,17 +224,6 @@
       ]
     },
     {
-      "parameters": {},
-      "id": "09c5c87a-e8c9-4751-9d43-30eb2cb00b9c",
-      "name": "Execute Workflow Trigger",
-      "type": "n8n-nodes-base.executeWorkflowTrigger",
-      "typeVersion": 1,
-      "position": [
-        -3060,
-        1260
-      ]
-    },
-    {
       "parameters": {
         "jsCode": "return {};"
       },
@@ -244,50 +234,6 @@
       "position": [
         -1920,
         1560
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "boolean": [
-            {
-              "value1": "={{ $json.query.stocks != undefined}}",
-              "value2": true
-            }
-          ]
-        }
-      },
-      "id": "59e9e6e4-a7a4-4610-b1b8-49e93c8aef62",
-      "name": "IF",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 1,
-      "position": [
-        -2880,
-        1560
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const stocksStr = $input.first().json.query.stocks;\n\nconst stocksArray = stocksStr\n  .split(',')\n  .map(s => ({ \"stock_key\": s.trim()}))\n  .filter(Boolean);\n\nreturn {\n  json: {\n    data: stocksArray\n  }\n};\n\n"
-      },
-      "id": "b941b65b-bd59-4fbf-b28b-3705615d2e57",
-      "name": "Parse Stock symbols",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 1,
-      "position": [
-        -2680,
-        1660
-      ]
-    },
-    {
-      "parameters": {},
-      "id": "6f1184ba-6993-47d8-a857-3f96a877aeb3",
-      "name": "Merge2",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 2.1,
-      "position": [
-        -280,
-        1600
       ]
     },
     {
@@ -318,7 +264,7 @@
     },
     {
       "parameters": {
-        "jsCode": "function toFiniteNumber(value) {\n  if (value === null || value === undefined || value === '') return null;\n\n  const number = Number(value);\n  return Number.isFinite(number) ? number : null;\n}\n\nconst rows = [];\n\nfor (const input of $input.all()) {\n  if (Array.isArray(input.json?.data)) {\n    rows.push(...input.json.data);\n  } else if (input.json && typeof input.json === 'object') {\n    rows.push(input.json);\n  }\n}\n\nconst groups = new Map();\nconst periods = [7, 14, 21];\n\nfor (const row of rows) {\n  const symbol = row.symbol ?? row.stock_key;\n  const tradeDate = row.trade_date;\n\n  if (!symbol || !tradeDate) {\n    throw new Error(\n      'Each row must include symbol (or stock_key) and trade_date.'\n    );\n  }\n\n  const key = JSON.stringify([symbol, tradeDate]);\n\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n\n  groups.get(key).push(row);\n}\n\nconst output = [];\n\nfor (const groupRows of groups.values()) {\n  groupRows.sort((a, b) =>\n    String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? ''))\n  );\n\n  const symbol = groupRows[0].symbol ?? groupRows[0].stock_key;\n  const tradeDate = groupRows[0].trade_date;\n\n  let previousPrice = null;\n  const priceChanges = [];\n\n  const state = {};\n\n  for (const period of periods) {\n    state[period] = {\n      averageGain: null,\n      averageLoss: null\n    };\n  }\n\n  for (const row of groupRows) {\n    const price = toFiniteNumber(row.matched_price);\n    const calculatedItem = {\n      symbol,\n      trade_date: tradeDate,\n      timestamp: row.timestamp\n    };\n\n    if (price === null || price <= 0) {\n      for (const period of periods) {\n        calculatedItem[`rsi_${period}`] = null;\n      }\n\n      output.push({ json: calculatedItem });\n      continue;\n    }\n\n    if (previousPrice === null) {\n      previousPrice = price;\n\n      for (const period of periods) {\n        calculatedItem[`rsi_${period}`] = null;\n      }\n\n      output.push({ json: calculatedItem });\n      continue;\n    }\n\n    const change = price - previousPrice;\n    const gain = Math.max(change, 0);\n    const loss = Math.max(-change, 0);\n\n    previousPrice = price;\n    priceChanges.push({ gain, loss });\n\n    for (const period of periods) {\n      const currentState = state[period];\n\n      if (currentState.averageGain === null) {\n        if (priceChanges.length < period) {\n          calculatedItem[`rsi_${period}`] = null;\n          continue;\n        }\n\n        const initialChanges = priceChanges.slice(0, period);\n\n        currentState.averageGain =\n          initialChanges.reduce((sum, item) => sum + item.gain, 0) / period;\n\n        currentState.averageLoss =\n          initialChanges.reduce((sum, item) => sum + item.loss, 0) / period;\n      } else {\n        currentState.averageGain =\n          (currentState.averageGain * (period - 1) + gain) / period;\n\n        currentState.averageLoss =\n          (currentState.averageLoss * (period - 1) + loss) / period;\n      }\n\n      let rsi;\n\n      if (currentState.averageLoss === 0) {\n        rsi = currentState.averageGain === 0 ? 50 : 100;\n      } else {\n        const relativeStrength =\n          currentState.averageGain / currentState.averageLoss;\n\n        rsi = 100 - (100 / (1 + relativeStrength));\n      }\n\n      calculatedItem[`rsi_${period}`] = Number(rsi.toFixed(6));\n    }\n\n    output.push({ json: calculatedItem });\n  }\n}\n\nreturn output;"
+        "jsCode": "const timeRange = $('Set time range').first().json;\nconst startTimestamp = new Date(timeRange.start_timestamp).getTime();\nconst endTimestamp = new Date(timeRange.end_timestamp).getTime();\n\nif (!Number.isFinite(startTimestamp) || !Number.isFinite(endTimestamp)) {\n  throw new Error('Invalid start_timestamp or end_timestamp in Set time range.');\n}\n\nfunction isInTimeRange(timestamp) {\n  const value = new Date(timestamp).getTime();\n  return Number.isFinite(value)\n    && value >= startTimestamp\n    && value <= endTimestamp;\n}\n\nfunction toFiniteNumber(value) {\n  if (value === null || value === undefined || value === '') return null;\n\n  const number = Number(value);\n  return Number.isFinite(number) ? number : null;\n}\n\nconst rows = [];\n\nfor (const input of $input.all()) {\n  if (Array.isArray(input.json?.data)) {\n    rows.push(...input.json.data);\n  } else if (input.json && typeof input.json === 'object') {\n    rows.push(input.json);\n  }\n}\n\nconst groups = new Map();\nconst periods = [7, 14, 21];\n\nfor (const row of rows) {\n  const symbol = row.symbol ?? row.stock_key;\n  const tradeDate = row.trade_date;\n\n  if (!symbol || !tradeDate) {\n    throw new Error(\n      'Each row must include symbol (or stock_key) and trade_date.'\n    );\n  }\n\n  const key = JSON.stringify([symbol, tradeDate]);\n\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n\n  groups.get(key).push(row);\n}\n\nconst output = [];\n\nfor (const groupRows of groups.values()) {\n  groupRows.sort((a, b) =>\n    String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? ''))\n  );\n\n  const symbol = groupRows[0].symbol ?? groupRows[0].stock_key;\n  const tradeDate = groupRows[0].trade_date;\n\n  let previousPrice = null;\n  const priceChanges = [];\n\n  const state = {};\n\n  for (const period of periods) {\n    state[period] = {\n      averageGain: null,\n      averageLoss: null\n    };\n  }\n\n  for (const row of groupRows) {\n    const price = toFiniteNumber(row.matched_price);\n    const calculatedItem = {\n      symbol,\n      trade_date: tradeDate,\n      timestamp: row.timestamp\n    };\n\n    const shouldOutput = isInTimeRange(row.timestamp);\n\n    if (price === null || price <= 0) {\n      for (const period of periods) {\n        calculatedItem[`rsi_${period}`] = null;\n      }\n\n      if (shouldOutput) {\n        output.push({ json: calculatedItem });\n      }\n      continue;\n    }\n\n    if (previousPrice === null) {\n      previousPrice = price;\n\n      for (const period of periods) {\n        calculatedItem[`rsi_${period}`] = null;\n      }\n\n      if (shouldOutput) {\n        output.push({ json: calculatedItem });\n      }\n      continue;\n    }\n\n    const change = price - previousPrice;\n    const gain = Math.max(change, 0);\n    const loss = Math.max(-change, 0);\n\n    previousPrice = price;\n    priceChanges.push({ gain, loss });\n\n    for (const period of periods) {\n      const currentState = state[period];\n\n      if (currentState.averageGain === null) {\n        if (priceChanges.length < period) {\n          calculatedItem[`rsi_${period}`] = null;\n          continue;\n        }\n\n        const initialChanges = priceChanges.slice(0, period);\n\n        currentState.averageGain =\n          initialChanges.reduce((sum, item) => sum + item.gain, 0) / period;\n\n        currentState.averageLoss =\n          initialChanges.reduce((sum, item) => sum + item.loss, 0) / period;\n      } else {\n        currentState.averageGain =\n          (currentState.averageGain * (period - 1) + gain) / period;\n\n        currentState.averageLoss =\n          (currentState.averageLoss * (period - 1) + loss) / period;\n      }\n\n      let rsi;\n\n      if (currentState.averageLoss === 0) {\n        rsi = currentState.averageGain === 0 ? 50 : 100;\n      } else {\n        const relativeStrength =\n          currentState.averageGain / currentState.averageLoss;\n\n        rsi = 100 - (100 / (1 + relativeStrength));\n      }\n\n      calculatedItem[`rsi_${period}`] = Number(rsi.toFixed(6));\n    }\n\n    if (shouldOutput) {\n      output.push({ json: calculatedItem });\n    }\n  }\n}\n\nreturn output;"
       },
       "id": "14577b2f-8351-4fe3-93ab-d9efa8b53894",
       "name": "RSI Calculation",
@@ -349,7 +295,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=SELECT *\nFROM n8n_olap.fact_intraday_market_data\nWHERE has([{{$input.first().json.stock_keys_str}}], symbol)\nAND trade_date >= '{{$input.first().json.data_start_date}}'\nAND timestamp <= '{{$input.first().json.end_timestamp}}'\nFORMAT JSON",
+        "body": "=SELECT *\nFROM n8n_olap.fact_intraday_market_data\nWHERE has([{{$input.first().json.stock_keys_str}}], symbol)\nAND timestamp >= '{{$input.first().json.data_start_date}}'\nAND timestamp <= '{{$input.first().json.end_timestamp}}'\nFORMAT JSON",
         "options": {}
       },
       "id": "f93d67f1-3713-4cbc-8689-4f2c4ec61629",
@@ -391,6 +337,17 @@
       "position": [
         -500,
         1420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8ee95f94-2752-4eb1-903f-f0bfc4f5b72c",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -3060,
+        1260
       ]
     }
   ],
@@ -500,7 +457,7 @@
             "index": 0
           },
           {
-            "node": "IF",
+            "node": "Get all Stock symbols",
             "type": "main",
             "index": 0
           }
@@ -518,63 +475,7 @@
         ]
       ]
     },
-    "Execute Workflow Trigger": {
-      "main": [
-        [
-          {
-            "node": "Set time range",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Get all Stock symbols",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF": {
-      "main": [
-        [
-          {
-            "node": "Parse Stock symbols",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Get all Stock symbols",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Parse Stock symbols": {
-      "main": [
-        [
-          {
-            "node": "Merge3",
-            "type": "main",
-            "index": 1
-          }
-        ]
-      ]
-    },
     "Format stocks": {
-      "main": [
-        [
-          {
-            "node": "Split In Batches",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge2": {
       "main": [
         [
           {
@@ -643,7 +544,23 @@
       "main": [
         [
           {
-            "node": "Merge2",
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set time range",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get all Stock symbols",
             "type": "main",
             "index": 0
           }
@@ -655,10 +572,9 @@
   "settings": {
     "saveExecutionProgress": true,
     "saveManualExecutions": true,
-    "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": -1
+    "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "c42dc6a4-58d4-4e13-91f2-433b2802d5a3",
+  "versionId": "bd194a0f-71ad-4ba0-b71c-ec87354a5557",
   "id": "17",
   "meta": {
     "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
