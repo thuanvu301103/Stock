@@ -77,6 +77,114 @@ $$\text{Signal}_t =  \begin{cases}  1 & \text{if } \Delta SMA_t > 0 \text{ and }
 
 ---
 
+## Exponential Moving Average (EMA)
+
+The **Exponential Moving Average (EMA)** assigns greater weight to recent closing prices, making it more responsive to new price information than the Simple Moving Average (SMA). EMA is therefore commonly used to track short-term trend direction and dynamic support/resistance.
+
+### General Mathematical Formula
+
+For an EMA with period $n$:
+
+$$\alpha_n = \frac{2}{n + 1}$$
+
+$$EMA_{n, t} =
+\alpha_n P_t +
+(1 - \alpha_n) EMA_{n, t-1}$$
+
+**Where:**
+
+* $n$: The EMA period.
+* $t$: The current trading session.
+* $P_t$: The closing price at session $t$.
+* $\alpha_n$: The smoothing factor, which increases as $n$ decreases.
+* $EMA_{n, t-1}$: The EMA value at the previous session.
+
+### Initialization
+
+EMA is recursive and requires an initial seed. When the pipeline uses SMA-based initialization, the first EMA value is:
+
+$$EMA_{n, n} = SMA_{n, n} = \frac{\sum_{i=0}^{n-1} P_{n-i}}{n}$$
+
+Subsequent values use the recursive formula from session $n+1$ onward. The warm-up convention must be documented and used consistently across all EMA calculations.
+
+An alternative implementation may initialize EMA with the first closing price. It is not directly comparable to an SMA-seeded EMA during the warm-up period, so the selected convention should not be changed without recalculating historical values.
+
+### Standard EMA Periods
+
+#### EMA 9 (Short-Term EMA)
+
+$$\alpha_9 = \frac{2}{9 + 1} = 0.2$$
+
+$$EMA_{9, t} = 0.2 P_t + 0.8 EMA_{9, t-1}$$
+
+EMA 9 reacts quickly to short-term price changes and is commonly used for intraday trend and pullback analysis.
+
+> *Technical Constraint:* With SMA-based initialization, a minimum of **9 consecutive closing prices** is required to compute the first valid $EMA_9$ value.
+
+#### EMA 21 (Medium-Term EMA)
+
+$$\alpha_{21} = \frac{2}{21 + 1} = \frac{2}{22}$$
+
+$$EMA_{21, t} = \frac{2}{22}P_t + \frac{20}{22}EMA_{21, t-1}$$
+
+EMA 21 is slower than EMA 9 and is used to identify the broader short-term trend and filter counter-trend entries.
+
+> *Technical Constraint:* With SMA-based initialization, a minimum of **21 consecutive closing prices** is required to compute the first valid $EMA_{21}$ value.
+
+### Derived Metrics
+
+#### EMA Slope
+
+The EMA slope measures the direction and rate of change over a lookback interval $k$:
+
+$$\text{EMA Slope}_{n, t, k} =
+\frac{EMA_{n, t} - EMA_{n, t-k}}{k}$$
+
+Where $k \ge 1$; a 1-session or 5-session lookback is commonly used.
+
+Interpretation:
+
+* $\text{EMA Slope}_{n, t, k} > 0$: EMA is rising and supports bullish trend momentum.
+* $\text{EMA Slope}_{n, t, k} = 0$: EMA is flat and indicates trend stabilization or a range.
+* $\text{EMA Slope}_{n, t, k} < 0$: EMA is falling and supports bearish trend momentum.
+
+> *Technical Constraint:* With SMA-based initialization, calculating $\text{EMA Slope}_{n, t, k}$ requires at least **$n + k$ consecutive sessions**.
+
+#### Dual EMA Crossover Signal
+
+For a short EMA ($n_{\text{short}}$) and a long EMA ($n_{\text{long}}$), where $n_{\text{short}} < n_{\text{long}}$, define:
+
+$$\Delta EMA_t =
+EMA_{n_{\text{short}}, t} -
+EMA_{n_{\text{long}}, t}$$
+
+The crossover signal $\text{EMA Signal}_t \in \{-1, 0, 1\}$ is:
+
+$$\text{EMA Signal}_t =
+\begin{cases}
+1 &
+\text{if } \Delta EMA_t > 0
+\text{ and } \Delta EMA_{t-1} \le 0
+\quad (\text{Bullish crossover}) \\
+-1 &
+\text{if } \Delta EMA_t < 0
+\text{ and } \Delta EMA_{t-1} \ge 0
+\quad (\text{Bearish crossover}) \\
+0 &
+\text{otherwise}
+\end{cases}$$
+
+The standard EMA 9/21 pair is commonly used for short-term trend changes:
+
+* EMA 9 above EMA 21 indicates that short-term momentum is stronger than medium-term momentum.
+* EMA 9 below EMA 21 indicates weaker short-term momentum relative to EMA 21.
+* A bullish crossover is a potential entry or trend-confirmation signal, but it should be combined with price structure, VWAP, volume, and market regime.
+* A bearish crossover is a potential exit or defensive signal and can generate false signals in sideways markets.
+
+> *Technical Constraint:* With SMA-based initialization, determining a valid EMA 9/21 crossover at session $t$ requires at least **22 consecutive sessions** of historical closing prices.
+
+---
+
 ## Relative Strength Index (RSI)
 
 ### General Mathematical Formula

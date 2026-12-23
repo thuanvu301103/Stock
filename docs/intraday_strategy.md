@@ -21,10 +21,7 @@ In intraday trading, using too many indicators simultaneously causes signal nois
 ### 2. Short-Term Trend Direction (Trend)
 
 * **EMA (Exponential Moving Average):** Intraday trading favors EMA over SMA because it reacts faster to recent price changes.
-* *Common Parameters:* **EMA 9** and **EMA 21** (or EMA 20) on the 5-minute or 15-minute timeframe.
-* *Application:* Identifies the slope of the trend and highlights entry points during price pullbacks to these lines.
-
-
+> *Application:* Identifies the slope of the trend and highlights entry points during price pullbacks to these lines.
 
 ### 3. Momentum Measurement (Momentum)
 
