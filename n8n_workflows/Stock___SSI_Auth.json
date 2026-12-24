@@ -34,7 +34,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        900,
+        260,
         460
       ]
     },
@@ -84,7 +84,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        460,
+        -180,
         660
       ],
       "webhookId": "5d738f57-c451-4a18-833b-144f59d9eb99"
@@ -143,7 +143,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1740,
+        1920,
         600
       ]
     },
@@ -154,7 +154,7 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        460,
+        -180,
         460
       ]
     },
@@ -174,8 +174,78 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        680,
+        40,
         560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "stock:ssi:auth",
+        "keyType": "string",
+        "options": {}
+      },
+      "id": "d37f0ff7-87c2-47fc-a8fc-283a3e63aaa5",
+      "name": "Redis - Get Saved Tokens",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        500,
+        580
+      ],
+      "credentials": {
+        "redis": {
+          "id": "1",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "stock:ssi:auth",
+        "value": "={{ $json.redisValue }}",
+        "keyType": "string"
+      },
+      "id": "32a1ecbf-5db6-44ec-b42e-03732bfb2469",
+      "name": "Redis - Save Auth Tokens",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        760
+      ],
+      "credentials": {
+        "redis": {
+          "id": "1",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => {\n  const tokenData = item.json;\n\n  const serialized = JSON.stringify(tokenData);\n\n  return {\n    json: {\n      redisValue: serialized,\n      redisValueBase64: Buffer.from(serialized, \"utf8\").toString(\"base64\"),\n      tokenType: tokenData.tokenType,\n      expiresAt: tokenData.expiresAt,\n      refreshExpiresAt: tokenData.refreshExpiresAt,\n    },\n  };\n});\n"
+      },
+      "id": "1a679cde-13ae-4d5c-809d-6754074b81ac",
+      "name": "Serialize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => {\n  const raw = item.json.propertyName;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: typeof parsed.expiresAt === \"number\" ? nowSec >= parsed.expiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\" ? nowSec >= parsed.refreshExpiresAt : false,\n    },\n  };\n});\n"
+      },
+      "id": "3e5b44ec-f1a5-4abe-87e6-4a4b029f424b",
+      "name": "Deserialize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        720,
+        580
       ]
     }
   ],
@@ -185,7 +255,7 @@
       "main": [
         [
           {
-            "node": "Request Tokens",
+            "node": "Redis - Get Saved Tokens",
             "type": "main",
             "index": 0
           }
@@ -215,6 +285,11 @@
         [
           {
             "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Serialize",
             "type": "main",
             "index": 0
           }
@@ -265,6 +340,39 @@
         ],
         [
           {
+            "node": "Redis - Get Saved Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Get Saved Tokens": {
+      "main": [
+        [
+          {
+            "node": "Deserialize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Serialize": {
+      "main": [
+        [
+          {
+            "node": "Redis - Save Auth Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deserialize": {
+      "main": [
+        [
+          {
             "node": "Request Tokens",
             "type": "main",
             "index": 0
@@ -280,7 +388,7 @@
     "executionTimeout": 300,
     "saveExecutionProgress": true
   },
-  "versionId": "399322ff-7bc3-4989-bd93-cbb91f865010",
+  "versionId": "d528491d-f98a-45b9-985b-e2d61e6a55e8",
   "id": "8",
   "meta": {
     "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
