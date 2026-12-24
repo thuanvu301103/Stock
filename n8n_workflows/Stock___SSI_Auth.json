@@ -29,13 +29,13 @@
         },
         "options": {}
       },
-      "id": "183596e1-8dc9-4f7a-8461-ce32f71704e4",
+      "id": "43cddb67-9f14-496f-9ad5-d16336498b34",
       "name": "Request OTP",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        260,
-        60
+        900,
+        460
       ]
     },
     {
@@ -43,13 +43,13 @@
         "amount": 10,
         "unit": "seconds"
       },
-      "id": "d8869ae5-ac23-4271-81f7-ae67d5699c93",
+      "id": "7a8380c1-f0f2-447e-875c-4b71a4aeca76",
       "name": "Wait",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1,
       "position": [
-        880,
-        160
+        1520,
+        560
       ],
       "webhookId": "50f6a062-a51f-4497-9d8a-329286fb26bd"
     },
@@ -64,13 +64,13 @@
           ]
         }
       },
-      "id": "14d23af5-827b-4933-918b-35e489a87d76",
+      "id": "bc01a73a-d99e-4909-bc15-3fb34bd71502",
       "name": "IF Not Authorized",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        660,
-        180
+        1300,
+        580
       ]
     },
     {
@@ -79,13 +79,13 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "3b16def9-339d-4e86-80fd-674c5ed233cd",
+      "id": "8b8aca68-0c5e-465c-8396-86c29c6e14ae",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -180,
-        260
+        460,
+        660
       ],
       "webhookId": "5d738f57-c451-4a18-833b-144f59d9eb99"
     },
@@ -115,49 +115,47 @@
             },
             {
               "name": "transactionId",
-              "value": "={{ $('Request OTP').isExecuted ? ($('Request OTP').first()?.json?.transactionId ?? null) : null }}"
+              "value": "={{ $('Request OTP').first()?.json?.transactionId ?? null }}"
             }
           ]
         },
         "options": {
           "response": {
-            "response": {
-              "neverError": true
-            }
+            "response": {}
           }
         }
       },
-      "id": "ab5d179f-af77-40c2-bca6-5f24566a1c63",
+      "id": "53a10bc0-be2d-42e1-a3cb-2b7e97849627",
       "name": "Request Tokens",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        460,
-        180
+        1100,
+        580
       ]
     },
     {
       "parameters": {
         "options": {}
       },
-      "id": "a17a3929-9252-4ac7-8b1f-51e413caab0b",
+      "id": "718efc02-640d-4704-8980-57875f642f6e",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1100,
-        200
+        1740,
+        600
       ]
     },
     {
       "parameters": {},
-      "id": "cba91987-c253-4a92-8362-66fd920151b2",
+      "id": "7f9d57b1-d38c-4c04-be0d-90f268280936",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        -180,
-        60
+        460,
+        460
       ]
     },
     {
@@ -171,13 +169,13 @@
           ]
         }
       },
-      "id": "90ec199b-3674-4eb6-adfd-1fec817bc827",
+      "id": "7caa2604-4b99-4391-81a1-be85df617c42",
       "name": "IF need OTP",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        40,
-        160
+        680,
+        560
       ]
     }
   ],
@@ -275,18 +273,17 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
-    "saveDataSuccessExecution": "none",
-    "saveManualExecutions": false,
+    "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": 1800,
-    "saveExecutionProgress": false
+    "executionTimeout": 300,
+    "saveExecutionProgress": true
   },
-  "versionId": "f7151042-e221-44c2-bcf9-261f8eddf91a",
-  "id": "20",
+  "versionId": "399322ff-7bc3-4989-bd93-cbb91f865010",
+  "id": "8",
   "meta": {
-    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+    "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
   },
   "tags": []
 }
