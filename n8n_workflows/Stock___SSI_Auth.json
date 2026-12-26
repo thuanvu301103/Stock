@@ -29,13 +29,13 @@
         },
         "options": {}
       },
-      "id": "43cddb67-9f14-496f-9ad5-d16336498b34",
+      "id": "b235aed7-1976-4daf-852b-86a7d25e7103",
       "name": "Request OTP",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        260,
-        460
+        160,
+        -80
       ]
     },
     {
@@ -43,13 +43,13 @@
         "amount": 10,
         "unit": "seconds"
       },
-      "id": "7a8380c1-f0f2-447e-875c-4b71a4aeca76",
+      "id": "9a0dffad-384c-4d9b-84f5-e38f5da32b19",
       "name": "Wait",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1,
       "position": [
-        1520,
-        560
+        1420,
+        20
       ],
       "webhookId": "50f6a062-a51f-4497-9d8a-329286fb26bd"
     },
@@ -64,13 +64,13 @@
           ]
         }
       },
-      "id": "bc01a73a-d99e-4909-bc15-3fb34bd71502",
+      "id": "e50aa4e6-6da0-4953-8750-e66b70b1e2ec",
       "name": "IF Not Authorized",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        1300,
-        580
+        1200,
+        40
       ]
     },
     {
@@ -79,13 +79,13 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "8b8aca68-0c5e-465c-8396-86c29c6e14ae",
+      "id": "eccf48fd-3cdd-46ce-8735-14e4a10c3c4a",
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -180,
-        660
+        -280,
+        120
       ],
       "webhookId": "5d738f57-c451-4a18-833b-144f59d9eb99"
     },
@@ -125,37 +125,37 @@
           }
         }
       },
-      "id": "53a10bc0-be2d-42e1-a3cb-2b7e97849627",
+      "id": "0ef070fe-520d-48d0-b8e4-3adeafa405b9",
       "name": "Request Tokens",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        1100,
-        580
+        1000,
+        40
       ]
     },
     {
       "parameters": {
         "options": {}
       },
-      "id": "718efc02-640d-4704-8980-57875f642f6e",
+      "id": "86f6c945-3431-45d6-944b-5020062428b3",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1920,
-        600
+        1820,
+        60
       ]
     },
     {
       "parameters": {},
-      "id": "7f9d57b1-d38c-4c04-be0d-90f268280936",
+      "id": "dc0ea557-500b-447d-b7cb-d171a89d4125",
       "name": "Execute Workflow Trigger",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        -180,
-        460
+        -280,
+        -80
       ]
     },
     {
@@ -169,13 +169,13 @@
           ]
         }
       },
-      "id": "7caa2604-4b99-4391-81a1-be85df617c42",
+      "id": "bbb09420-79ee-4a96-9bc9-655a5526c9db",
       "name": "IF need OTP",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        40,
-        560
+        -60,
+        20
       ]
     },
     {
@@ -185,13 +185,13 @@
         "keyType": "string",
         "options": {}
       },
-      "id": "d37f0ff7-87c2-47fc-a8fc-283a3e63aaa5",
+      "id": "40016847-df19-4e0a-b854-8c3922552ace",
       "name": "Redis - Get Saved Tokens",
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        500,
-        580
+        400,
+        40
       ],
       "credentials": {
         "redis": {
@@ -207,13 +207,13 @@
         "value": "={{ $json.redisValue }}",
         "keyType": "string"
       },
-      "id": "32a1ecbf-5db6-44ec-b42e-03732bfb2469",
+      "id": "dea57de0-c37a-4b0b-ba97-136db7af99b8",
       "name": "Redis - Save Auth Tokens",
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        1920,
-        760
+        1820,
+        220
       ],
       "credentials": {
         "redis": {
@@ -226,26 +226,60 @@
       "parameters": {
         "jsCode": "return $input.all().map((item) => {\n  const tokenData = item.json;\n\n  const serialized = JSON.stringify(tokenData);\n\n  return {\n    json: {\n      redisValue: serialized,\n      redisValueBase64: Buffer.from(serialized, \"utf8\").toString(\"base64\"),\n      tokenType: tokenData.tokenType,\n      expiresAt: tokenData.expiresAt,\n      refreshExpiresAt: tokenData.refreshExpiresAt,\n    },\n  };\n});\n"
       },
-      "id": "1a679cde-13ae-4d5c-809d-6754074b81ac",
+      "id": "f1db4717-b943-427d-97a5-350158926664",
       "name": "Serialize",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1720,
-        760
+        1620,
+        220
       ]
     },
     {
       "parameters": {
         "jsCode": "return $input.all().map((item) => {\n  const raw = item.json.propertyName;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: typeof parsed.expiresAt === \"number\" ? nowSec >= parsed.expiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\" ? nowSec >= parsed.refreshExpiresAt : false,\n    },\n  };\n});\n"
       },
-      "id": "3e5b44ec-f1a5-4abe-87e6-4a4b029f424b",
+      "id": "770d0184-64a7-40ce-8f1d-9ab441a83aee",
       "name": "Deserialize",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        720,
-        580
+        620,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "22"
+      },
+      "id": "d96a69c1-53a6-4d8d-95c0-f6feb1b9a013",
+      "name": "Execute Workflow - Notification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "query.type",
+              "value": "otp"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "832feea6-8c08-4790-83b5-6c050fe0aabd",
+      "name": "Set",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        400,
+        -200
       ]
     }
   ],
@@ -256,6 +290,11 @@
         [
           {
             "node": "Redis - Get Saved Tokens",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Set",
             "type": "main",
             "index": 0
           }
@@ -379,19 +418,31 @@
           }
         ]
       ]
+    },
+    "Set": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
-    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner",
-    "executionTimeout": 300,
-    "saveExecutionProgress": true
+    "executionTimeout": 1800,
+    "saveExecutionProgress": false
   },
-  "versionId": "d528491d-f98a-45b9-985b-e2d61e6a55e8",
-  "id": "8",
+  "versionId": "5424fb82-90b5-4d91-b621-866a487a1174",
+  "id": "20",
   "meta": {
-    "instanceId": "990a94333b6e2ace928598b2add9c4e2a149a41a04dc4bd8f4bffa31d82cf0a6"
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
   },
   "tags": []
 }

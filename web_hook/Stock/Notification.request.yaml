@@ -1,11 +1,20 @@
 $kind: http-request
-url: http://localhost:5678/webhook/notification
+url: http://localhost:5678/webhook/notification?type=analyse&type=otp
 method: POST
+queryParams:
+  - key: type
+    value: analyse
+    disabled: false
+    description: default
+  - key: type
+    value: otp
+    disabled: false
+    description: ""
 body:
   type: json
   content: "{\r
 
-    \    \"trade_date\": \"2026-12-04\" // optional\r
+    \    //\"trade_date\": \"2026-12-04\" // optional\r
 
     }"
 order: 15101

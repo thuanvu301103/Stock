@@ -13,7 +13,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        240,
+        -220,
         380
       ],
       "webhookId": "1b0820b7-3455-4a15-8b9c-ea4a1c9d4ade"
@@ -342,7 +342,7 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1,
       "position": [
-        240,
+        -220,
         180
       ]
     },
@@ -656,6 +656,99 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "parameters": {},
+      "id": "e566ffb6-7914-4e87-ac76-f29f80de4281",
+      "name": "No Operation, do nothing",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{(Array.isArray($json.query?.type) ? $json.query.type : [$json.query?.type]).includes('analyse')}}",
+              "value2": "={{ true }}"
+            }
+          ],
+          "boolean": [
+            {
+              "value1": "={{ $json.query.type === undefined }}",
+              "value2": "={{ true }}"
+            }
+          ]
+        },
+        "combineOperation": "any"
+      },
+      "id": "1af830bb-f4cc-4f94-a54d-f9e3687ac233",
+      "name": "IF Analyse or Null",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        200,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{(Array.isArray($json.query?.type) ? $json.query.type : [$json.query?.type]).includes('otp')}}",
+              "value2": "={{ true }}"
+            }
+          ]
+        },
+        "combineOperation": "any"
+      },
+      "id": "e2b08d9a-72a7-4522-85ab-2cbd551a3d3b",
+      "name": "IF OTP",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        200,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "=<b>STOCK SSI OTP REQUEST</b>\n<i>Requested on: {{ $now }}</i>",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "a4e6b68d-5cd8-43a4-983a-d466d8fef62e",
+      "name": "Telegram - Send mess OTP",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        460,
+        580
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "09b3cc91-3f80-4f02-b8e5-72a7565ee188",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        -40
+      ]
     }
   ],
   "pinData": {},
@@ -664,7 +757,7 @@
       "main": [
         [
           {
-            "node": "Set trade_date",
+            "node": "No Operation, do nothing",
             "type": "main",
             "index": 0
           }
@@ -806,7 +899,7 @@
       "main": [
         [
           {
-            "node": "Set trade_date",
+            "node": "No Operation, do nothing",
             "type": "main",
             "index": 0
           }
@@ -999,6 +1092,55 @@
           }
         ]
       ]
+    },
+    "No Operation, do nothing": {
+      "main": [
+        [
+          {
+            "node": "IF Analyse or Null",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "IF OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Analyse or Null": {
+      "main": [
+        [
+          {
+            "node": "Set trade_date",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF OTP": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Send mess OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -1008,7 +1150,7 @@
     "saveManualExecutions": false,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "7a86b6cb-1518-4ca1-a80a-b41f53983355",
+  "versionId": "fb2a81d3-e2f4-4a7d-94e2-9f13b6c4fb43",
   "id": "22",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

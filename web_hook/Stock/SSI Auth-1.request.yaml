@@ -3,8 +3,5 @@ name: SSI Auth
 url: http://localhost:5678/webhook/ssi-auth?send_otp=true
 method: GET
 queryParams:
-  - key: send_otp
-    value: "true"
-    disabled: false
-    description: ""
+  send_otp: "true"
 order: 14000
