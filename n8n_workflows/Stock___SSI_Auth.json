@@ -143,7 +143,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        1820,
+        2020,
         60
       ]
     },
@@ -280,6 +280,19 @@
       "position": [
         400,
         -200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => {\n  const raw = item.json.redisValue;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: typeof parsed.expiresAt === \"number\" ? nowSec >= parsed.expiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\" ? nowSec >= parsed.refreshExpiresAt : false,\n    },\n  };\n});\n"
+      },
+      "id": "955268b5-bc0c-457d-bf11-293719069e47",
+      "name": "Deserialize1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2020,
+        220
       ]
     }
   ],
@@ -429,6 +442,17 @@
           }
         ]
       ]
+    },
+    "Redis - Save Auth Tokens": {
+      "main": [
+        [
+          {
+            "node": "Deserialize1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -439,7 +463,7 @@
     "executionTimeout": 1800,
     "saveExecutionProgress": false
   },
-  "versionId": "5424fb82-90b5-4d91-b621-866a487a1174",
+  "versionId": "f86b9b80-1249-43fa-beee-61fb46a36f12",
   "id": "20",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

@@ -3,78 +3,6 @@
   "nodes": [
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.ssi.com.vn/api/v3/auth/requestOtp",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "apiKey",
-              "value": "={{ $env.SSI_API_KEY }}"
-            },
-            {
-              "name": "apiSecret",
-              "value": "={{ $env.SSI_API_SECRET }}"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "940e9e3e-28ae-4eb8-9bea-a835044ee06e",
-      "name": "Request OTP",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        3900,
-        1920
-      ]
-    },
-    {
-      "parameters": {
-        "amount": 10,
-        "unit": "seconds"
-      },
-      "id": "66a17455-ccbe-4970-a5d7-a7fd24c84803",
-      "name": "Wait",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1,
-      "position": [
-        4520,
-        1900
-      ],
-      "webhookId": "3663ee2c-c803-475a-a96f-d3b833f11896"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "string": [
-            {
-              "value1": "={{ String($json.code) }}",
-              "value2": "401114"
-            }
-          ]
-        }
-      },
-      "id": "3eef8988-c08c-4f09-b860-5a5ba2fef9f9",
-      "name": "IF Not Authorized",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 1,
-      "position": [
-        4300,
-        1920
-      ]
-    },
-    {
-      "parameters": {
         "jsCode": "function generateUUIDv4() {\n  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {\n    var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);\n    return v.toString(16);\n  });\n}\n\nif (!global.__n8n_device_id) {\n  global.__n8n_device_id = generateUUIDv4();\n}\n\nconst currentDeviceId = global.__n8n_device_id;\n\nreturn items.map(item => {\n  return {\n    json: {\n      orders: item.json.body.orders,\n      deviceId: currentDeviceId\n    }\n  };\n});"
       },
       "id": "fc00b98e-2d9d-4675-bf7b-3916be88a8e5",
@@ -101,8 +29,7 @@
         3480,
         1960
       ],
-      "webhookId": "68ff0e9c-b59a-4daf-9347-ca0dfb0d431b",
-      "disabled": true
+      "webhookId": "68ff0e9c-b59a-4daf-9347-ca0dfb0d431b"
     },
     {
       "parameters": {
@@ -211,53 +138,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://api.ssi.com.vn/api/v3/auth/token",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "apiKey",
-              "value": "={{ $env.SSI_API_KEY }}"
-            },
-            {
-              "name": "apiSecret",
-              "value": "={{ $env.SSI_API_SECRET }}"
-            },
-            {
-              "name": "transactionId",
-              "value": "={{ $('Request OTP').item.json.transactionId }}"
-            }
-          ]
-        },
-        "options": {
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "e38ab76b-7eb4-4637-8ff8-24de89345ab0",
-      "name": "Request Tokens",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4,
-      "position": [
-        4100,
-        1920
-      ]
-    },
-    {
-      "parameters": {
         "conditions": {
           "string": [
             {
@@ -307,8 +187,7 @@
       "position": [
         3480,
         1780
-      ],
-      "disabled": true
+      ]
     },
     {
       "parameters": {
@@ -371,50 +250,45 @@
         3480,
         1620
       ]
+    },
+    {
+      "parameters": {
+        "workflowId": "20"
+      },
+      "id": "68762e18-2c3c-40b0-98e2-69015ff64bb1",
+      "name": "Execute Workflow - SSI Auth",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        4300,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "query.send_otp",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "155b1325-39db-400d-bc16-bfb81b58ae9a",
+      "name": "Set1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        4060,
+        1920
+      ]
     }
   ],
   "pinData": {},
   "connections": {
-    "Request OTP": {
-      "main": [
-        [
-          {
-            "node": "Request Tokens",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait": {
-      "main": [
-        [
-          {
-            "node": "Request Tokens",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "IF Not Authorized": {
-      "main": [
-        [
-          {
-            "node": "Wait",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "No-op",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Webhook": {
       "main": [
         [
@@ -486,17 +360,6 @@
         ]
       ]
     },
-    "Request Tokens": {
-      "main": [
-        [
-          {
-            "node": "IF Not Authorized",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "IF have Access Token": {
       "main": [
         [
@@ -508,7 +371,7 @@
         ],
         [
           {
-            "node": "Request OTP",
+            "node": "Set1",
             "type": "main",
             "index": 0
           }
@@ -579,6 +442,28 @@
           }
         ]
       ]
+    },
+    "Set1": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - SSI Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - SSI Auth": {
+      "main": [
+        [
+          {
+            "node": "No-op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -587,7 +472,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": 1800
   },
-  "versionId": "5e5578a3-ebd8-40e6-9f12-1dbc1eb62115",
+  "versionId": "8849a3a5-87b3-4e25-b20a-c711d8b3a588",
   "id": "17",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
