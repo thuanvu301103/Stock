@@ -4,4 +4,4 @@ url: http://localhost:5678/webhook/ssi-auth?send_otp=true
 method: GET
 queryParams:
   send_otp: "true"
-order: 14000
+order: 15000

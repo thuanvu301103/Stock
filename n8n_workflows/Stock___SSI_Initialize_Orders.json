@@ -17,7 +17,7 @@
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "ssi-trade-order",
+        "path": "ssi-initialize-orders",
         "responseMode": "lastNode",
         "options": {}
       },
@@ -472,7 +472,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": 1800
   },
-  "versionId": "bec5c580-f926-49fb-863d-ebe0467407ba",
+  "versionId": "ee466264-735a-4886-a807-d496ec1a77dd",
   "id": "17",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
