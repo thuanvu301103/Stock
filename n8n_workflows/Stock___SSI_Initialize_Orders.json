@@ -1,5 +1,5 @@
 {
-  "name": "Stock___SSI_Trade_Orders",
+  "name": "Stock___SSI_Initialize_Orders",
   "nodes": [
     {
       "parameters": {
@@ -472,7 +472,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": 1800
   },
-  "versionId": "8849a3a5-87b3-4e25-b20a-c711d8b3a588",
+  "versionId": "bec5c580-f926-49fb-863d-ebe0467407ba",
   "id": "17",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
