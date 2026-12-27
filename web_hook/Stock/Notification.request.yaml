@@ -1,5 +1,5 @@
 $kind: http-request
-url: http://localhost:5678/webhook/notification?type=analyse&type=otp
+url: http://localhost:5678/webhook/notification?type=analyse&type=otp&type=adjust
 method: POST
 queryParams:
   - key: type
@@ -8,6 +8,10 @@ queryParams:
     description: default
   - key: type
     value: otp
+    disabled: false
+    description: ""
+  - key: type
+    value: adjust
     disabled: false
     description: ""
 body:

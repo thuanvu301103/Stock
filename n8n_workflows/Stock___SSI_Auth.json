@@ -34,8 +34,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [
-        160,
-        -80
+        640,
+        -100
       ]
     },
     {
@@ -84,7 +84,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1,
       "position": [
-        -280,
+        -1040,
         120
       ],
       "webhookId": "5d738f57-c451-4a18-833b-144f59d9eb99"
@@ -143,8 +143,8 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
       "position": [
-        2020,
-        60
+        1860,
+        140
       ]
     },
     {
@@ -154,7 +154,7 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1,
       "position": [
-        -280,
+        -1040,
         -80
       ]
     },
@@ -174,7 +174,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
       "position": [
-        -60,
+        -560,
         20
       ]
     },
@@ -190,8 +190,8 @@
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        400,
-        40
+        -320,
+        -140
       ],
       "credentials": {
         "redis": {
@@ -212,8 +212,8 @@
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        1820,
-        220
+        2060,
+        360
       ],
       "credentials": {
         "redis": {
@@ -231,21 +231,21 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        1620,
-        220
+        1860,
+        360
       ]
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().map((item) => {\n  const raw = item.json.propertyName;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: typeof parsed.expiresAt === \"number\" ? nowSec >= parsed.expiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\" ? nowSec >= parsed.refreshExpiresAt : false,\n    },\n  };\n});\n"
+        "jsCode": "const EXPIRY_BUFFER_SECONDS = 180; // 3 minutes buffer before actual expiration\n\nreturn $input.all().map((item) => {\n  const raw = item.json.propertyName;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n  const effectiveExpiresAt =\n    typeof parsed.expiresAt === \"number\"\n      ? parsed.expiresAt - EXPIRY_BUFFER_SECONDS\n      : null;\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: effectiveExpiresAt !== null ? nowSec >= effectiveExpiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\"\n          ? nowSec >= parsed.refreshExpiresAt\n          : false,\n    },\n  };\n});"
       },
       "id": "770d0184-64a7-40ce-8f1d-9ab441a83aee",
       "name": "Deserialize",
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        620,
-        40
+        -80,
+        -140
       ]
     },
     {
@@ -257,8 +257,8 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1,
       "position": [
-        620,
-        -200
+        1060,
+        -160
       ]
     },
     {
@@ -278,8 +278,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 2,
       "position": [
-        400,
-        -200
+        860,
+        -160
       ]
     },
     {
@@ -291,8 +291,205 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 1,
       "position": [
-        2020,
-        220
+        2260,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "boolean": [
+            {
+              "name": "otp",
+              "value": "={{ $node['No Operation, do nothing'].json.query.send_otp == 'true'}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "841b989e-d7e5-4e1c-b067-48382c1e5cef",
+      "name": "Set1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0cdecdff-6274-493d-8ec1-f537e85f02f3",
+      "name": "No Operation, do nothing",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "stock:ssi:auth",
+        "keyType": "string",
+        "options": {}
+      },
+      "id": "d817b783-6a30-4cda-9c50-96ead83a3a58",
+      "name": "Redis - Get Saved Tokens1",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        140
+      ],
+      "credentials": {
+        "redis": {
+          "id": "1",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const EXPIRY_BUFFER_SECONDS = 180; // 3 minutes buffer before actual expiration\n\nreturn $input.all().map((item) => {\n  const raw = item.json.propertyName;\n  let parsed = {};\n\n  if (typeof raw === \"string\") {\n    try {\n      parsed = JSON.parse(raw);\n    } catch {\n      const decoded = Buffer.from(raw, \"base64\").toString(\"utf8\");\n      parsed = JSON.parse(decoded);\n    }\n  } else if (raw && typeof raw === \"object\") {\n    parsed = raw;\n  }\n\n  const nowSec = Math.floor(Date.now() / 1000);\n  const effectiveExpiresAt =\n    typeof parsed.expiresAt === \"number\"\n      ? parsed.expiresAt - EXPIRY_BUFFER_SECONDS\n      : null;\n\n  return {\n    json: {\n      ...parsed,\n      isExpired: effectiveExpiresAt !== null ? nowSec >= effectiveExpiresAt : false,\n      isRefreshExpired:\n        typeof parsed.refreshExpiresAt === \"number\"\n          ? nowSec >= parsed.refreshExpiresAt\n          : false,\n    },\n  };\n});"
+      },
+      "id": "4547d83e-8e55-4841-b036-f3f19ee72068",
+      "name": "Deserialize2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ssi.com.vn/api/v3/auth/refresh",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "refreshToken",
+              "value": "={{ $json.refreshToken }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "id": "25fbe45d-c2e4-4bcb-a040-8d809cee13a8",
+      "name": "Refresh Tokens",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        640,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !$json.isExpired && $json.otp }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "4a170bae-7054-4a45-bf4f-563165008d6c",
+      "name": "IF accessToken is NOT Expired",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        160,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !$json.isExpired }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "4dd2b2d6-fb3b-4355-93ae-d7c8e627504b",
+      "name": "IF accessToken is NOT Expired1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        160,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "acabf82f-9886-40ef-8430-1e445e582343",
+      "name": "Respond to Webhook1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        420,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isExpired && !$json.isRefreshExpired && $json.otp }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "5f1a0687-1a2d-4454-8a95-93dec46faeca",
+      "name": "IF can Refesh",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        420,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isExpired && !$json.isRefreshExpired}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "8b314570-60b0-474d-93e4-a712405fa458",
+      "name": "IF can Refesh1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        420,
+        160
       ]
     }
   ],
@@ -302,12 +499,12 @@
       "main": [
         [
           {
-            "node": "Redis - Get Saved Tokens",
+            "node": "Set",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Set",
+            "node": "Request Tokens",
             "type": "main",
             "index": 0
           }
@@ -336,12 +533,7 @@
         ],
         [
           {
-            "node": "Respond to Webhook",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Serialize",
+            "node": "Set1",
             "type": "main",
             "index": 0
           }
@@ -352,7 +544,7 @@
       "main": [
         [
           {
-            "node": "IF need OTP",
+            "node": "No Operation, do nothing",
             "type": "main",
             "index": 0
           }
@@ -374,7 +566,7 @@
       "main": [
         [
           {
-            "node": "IF need OTP",
+            "node": "No Operation, do nothing",
             "type": "main",
             "index": 0
           }
@@ -385,14 +577,14 @@
       "main": [
         [
           {
-            "node": "Request OTP",
+            "node": "Redis - Get Saved Tokens",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Redis - Get Saved Tokens",
+            "node": "Redis - Get Saved Tokens1",
             "type": "main",
             "index": 0
           }
@@ -425,7 +617,7 @@
       "main": [
         [
           {
-            "node": "Request Tokens",
+            "node": "IF accessToken is NOT Expired",
             "type": "main",
             "index": 0
           }
@@ -453,17 +645,150 @@
           }
         ]
       ]
+    },
+    "Set1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Serialize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Operation, do nothing": {
+      "main": [
+        [
+          {
+            "node": "IF need OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis - Get Saved Tokens1": {
+      "main": [
+        [
+          {
+            "node": "Deserialize2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deserialize2": {
+      "main": [
+        [
+          {
+            "node": "IF accessToken is NOT Expired1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Tokens": {
+      "main": [
+        [
+          {
+            "node": "Set1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF accessToken is NOT Expired": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF can Refesh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF accessToken is NOT Expired1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF can Refesh1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF can Refesh": {
+      "main": [
+        [
+          {
+            "node": "Refresh Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF can Refesh1": {
+      "main": [
+        [
+          {
+            "node": "Refresh Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Tokens",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
-    "saveDataSuccessExecution": "none",
-    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner",
     "executionTimeout": 1800,
-    "saveExecutionProgress": false
+    "saveExecutionProgress": true,
+    "saveDataErrorExecution": "all"
   },
-  "versionId": "f86b9b80-1249-43fa-beee-61fb46a36f12",
+  "versionId": "03048299-470a-4fa7-902c-fdfed8cd6520",
   "id": "20",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

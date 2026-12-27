@@ -45,30 +45,35 @@ In intraday trading, using too many indicators simultaneously causes signal nois
 
 ## Part 2: Strategy Adjustment Framework
 
-Once the 4 indicator groups (`VWAP`, `Pivot Points`, `EMA 9/21`, `RSI`/`Volume`, `ATR`) are established, intraday adjustments follow two principles: **only retain signals aligned with the current market regime** and **manage positions according to actual price structure**.
+### Buy Adjust Strategy
 
-### 1. Adjusting to the Market Regime
+| Step / Condition | Input / Guardrail Criteria | Target Price Calculation (`P_target`) | Order Action | Payload / Output Behavior |
+| --- | --- | --- | --- | --- |
+| Missing input | `order` is null or `row` is null | N/A | `SKIP` | Emit `reason: "MISSING_ORDER_OR_INDICATOR_DATA"`, `modifyOrderRequest: null` |
+| Symbol mismatch | `order.symbol` != `row.stock_key` | N/A | `SKIP` | Emit `reason: "SYMBOL_MISMATCH"`, `orderSymbol`, `indicatorSymbol`, `modifyOrderRequest: null` |
+| Non-modifiable order | `side` != `"B"`, `remainingQty` <= 0, or `orderStatus` in `{"FL", "CA"}` | N/A | `SKIP` | Emit `reason: "ORDER_NOT_MODIFIABLE"`, `remainingQty`, `modifyOrderRequest: null` |
+| Unit, Pivot & RSI resolution | Normalize `intraday_*` and Pivot columns (`pivot_s2`, `pivot_s1`, `pivot_point`, `pivot_r1`, `pivot_r2`, with fallback to `s2/s1/prev_close/r1/r2`) to VND if scaled; use `intraday_rsi_7` if non-null else `rsi_7` (fallback `50`) | Derived from normalized anchors | Prerequisite step | Populate `matchedVnd`, `vwapVnd`, `ema9Vnd`, `effectiveRsi`, `pivotS2Vnd`, `pivotS1Vnd`, `pivotPointVnd`, `pivotR1Vnd`, `pivotR2Vnd`, sorted `pivotLevels`, `pivotSourceTradeDate` |
+| Overbought Pivot pullback | `side == "B"`, modifiable, `effectiveRsi >= 75` | `min(currentPrice, vwapVnd ?? pivotR1Vnd ?? pivotPointVnd ?? referencePrice)`; if `pivotR2Vnd != null` and `referencePrice >= pivotR2Vnd`, cap with `min(targetPrice, pivotR1Vnd ?? anchor)` | `MODIFY_PRICE` | Set `reason: "RSI_OVERBOUGHT_PIVOT_PULLBACK"` |
+| Oversold Pivot S2 bid | `side == "B"`, modifiable, `effectiveRsi <= 30` | `(pivotS2Vnd ?? pivotS1Vnd ?? lowVnd ?? referencePrice) * (1 - 0.005)` | `MODIFY_PRICE` | Set `reason: "RSI_OVERSOLD_PIVOT_S2_BID"` |
+| Intraday momentum Pivot anchor | `vwapVnd`, `ema9Vnd` non-null; `referencePrice >= vwapVnd` and `ema9Vnd >= vwapVnd` | `min(referencePrice, max(vwapVnd, ema9Vnd, pivotPointVnd ?? 0))`; if `pivotR1Vnd != null` and `referencePrice >= pivotR1Vnd`, cap at `pivotR1Vnd` | `MODIFY_PRICE` | Set `reason: "INTRADAY_MOMENTUM_PIVOT_ANCHOR"` |
+| Pivot / VWAP reversion anchor | At least one of `vwapVnd`, `pivotPointVnd`, `pivotS1Vnd` non-null (none of the above branches matched) | `min(referencePrice, min(vwapVnd, pivotPointVnd))` when both exist, else `min(referencePrice, vwapVnd ?? pivotS1Vnd ?? pivotPointVnd)` | `MODIFY_PRICE` | Set `reason: "PIVOT_VWAP_REVERSION_ANCHOR"` |
+| No rule match | No indicator or Pivot anchor available | `currentPrice` | `HOLD` | Set `reason: "NO_ADJUSTMENT_NEEDED"`, `modifyOrderRequest: null` |
+| Tick & delta guard | `newPrice = roundHoseTick(P_target)`; check `newPrice == currentPrice` or `abs(newPrice - currentPrice) / currentPrice < 0.0015` | Tick-rounded VND price | `HOLD` (if below threshold) | Downgrade `MODIFY_PRICE` to `HOLD` with `reason: "BELOW_MIN_CHANGE_THRESHOLD"` |
+| Emit modification payload | `action == "MODIFY_PRICE"` after tick and delta checks | `newPrice` | `MODIFY_PRICE` | Build `modifyOrderRequest` with `orderId`, `clientRequestId`, `symbol`, `side`, `orderType`, `quantity: String(remainingQty)`, `price: String(newPrice)`, `reason` |
 
-Do not apply the same entry/exit rules to both trending and range-bound sessions.
+### Sell Adjust Strategy
 
-| Market Regime | Indicator Signals | Strategic Adjustment |
-| --- | --- | --- |
-| **Trending** | Price holds firmly above/below `VWAP`; `EMA 9` separates from `EMA 21` with a clear slope; `Volume` expands in the trend direction. | **Stop counter-trend trading.** Do not short or take profits prematurely just because `RSI` enters overbought territory (>70). Switch to **trend-following pullbacks**: wait for price to retrace to `EMA 9`, `EMA 21`, or `VWAP` to add to or open positions. |
-| **Range-bound / Sideway** | Price crosses above/below `VWAP` repeatedly; `EMA 9` and `EMA 21` intertwine horizontally; `Volume` declines. | **Disable EMA crossover signals** to avoid whipsaws. Switch to **mean reversion**: prioritize placing limit buy orders at `Pivot S1/S2` when `RSI` is oversold (<30), and sell orders at `Pivot` or `R1`. |
-| **High Volatility** | Candle ranges expand sharply; `ATR` spikes above the 10–14 session average. | **Reduce position sizing** (e.g., scale down below 15% of available cash per order) and widen the gap between limit buy orders (e.g., skip `S1`, place only at `S2`) to avoid filling too early while downward momentum persists. |
-
-### 2. Dynamic Rebalancing for Limit Orders & Take-Profit Targets
-
-For a strategy operating **without stop-loss orders**, using **Dollar-Cost Averaging (DCA)** at `Pivot S1/S2` zones, and setting fixed sell orders at **≥ +2%** profit:
-
-* **Strong Uptrend:** If price breaks above `R1` on high volume and holds above `VWAP`, a fixed +2% target may exit too early. Split the sell order into two tranches: take profit on 50% at +2% to lock in returns, and trail the remaining 50% along `EMA 9` (exiting only when a candle closes below `EMA 9`).
-* **Downtrend / Gap Down:** If price breaks below `Pivot S1` with a spike in selling `Volume` and a steeply declining `RSI`, **do not buy immediately at `S1`**. Lower the entry target to `S2` or wait for a **bullish `RSI` divergence** (price makes a lower low while `RSI` makes a higher low) combined with a reversal candle showing strong volume absorption.
-* **Cash Allocation Adjustment:** If a buy order fills at `S1` but price fails to reach +2% and continues downward, only execute the next DCA tranche at `S2` when the price is at least **1 × `ATR`** (daily or 15-minute timeframe) below the previous entry price. This ensures the average cost basis is lowered sufficiently.
-
-### 3. Backtesting and Parameter Tuning
-
-When integrating these indicators into an automated system or running historical backtests, tune them sequentially:
-
-1. **Multi-Timeframe Filtering:** The 5-minute timeframe offers fast signals but generates false noise. The **15-minute timeframe** provides higher reliability for spot equities. Use the 15-minute chart to determine the `EMA`/`VWAP` trend, and the 5-minute chart solely to time order execution around `Pivot S1/S2`.
-2. **Stock-Specific Parameter Optimization:** For high-liquidity, low-volatility stocks, default parameters (`EMA 9/21`, `RSI 14`) perform stably. For high-beta, fast-moving stocks, shorten `RSI` to period **9** to react promptly to short-term reversals.
-3. **Time-of-Day Performance Analysis:** In the Vietnamese stock market, capital flow differs between the morning session (09:15–11:30) and the afternoon session (after 13:30, when T+2.5 shares become available for trading). Track win rates separately for both sessions to calibrate `Volume` and `RSI` thresholds accordingly.
+| Step / Condition | Input / Guardrail Criteria | Target Price Calculation (`P_target`) | Order Action | Payload / Output Behavior |
+| --- | --- | --- | --- | --- |
+| Context extraction | Parse `equity`, `data`, and open `orders` (`side == "S"`, `remainingQty > 0`, status not in `{"FL", "CA", "RE", "RJ", "EX"}`) | N/A | Prerequisite step | Populate `equityMap`, `indicatorMap`, `openSellOrdersMap` |
+| Non-sellable holding | `sellableQuantity <= 0` or `costPrice <= 0` | N/A | Skip | Omit holding from output |
+| Unit, market, Pivot & RSI resolution | Normalize `intraday_*` and Pivot columns (`pivot_s2`, `pivot_s1`, `pivot_point`, `pivot_r1`, `pivot_r2`, with fallback to `s2/s1/prev_close/r1/r2`) to VND if scaled; `currentMarketVnd = matched ?? vwap ?? high ?? ema_9`; `effectiveRsi = intraday_rsi_7 ?? rsi_7 ?? 50`; `floorProfitPrice = roundHoseTick(costPrice * 1.025, "ceil")` | Derived from normalized anchors | Prerequisite step | Populate `currentMarketVnd`, `currentProfitRatio`, `effectiveRsi`, `floorProfitPrice`, `pivotS2Vnd`, `pivotS1Vnd`, `pivotPointVnd`, `pivotR1Vnd`, `pivotR2Vnd`, sorted `pivotLevels`, `pivotSourceTradeDate` |
+| Overbought Pivot exit | `effectiveRsi >= 70` | `max(max(floorProfitPrice, pivotR2Vnd ?? 0, pivotR1Vnd ?? 0, highVnd ?? 0, vwapVnd ?? 0, referencePrice) * 1.005, highestValidResistance ?? floorProfitPrice)` | Candidate sell price | Set `reason: "RSI_OVERBOUGHT_PIVOT_EXIT"` |
+| Momentum Pivot R1 exit | `effectiveRsi >= 62` and `referencePrice >= floorProfitPrice` | `max(floorProfitPrice, resistanceTarget, referencePrice, vwapVnd ?? 0, ema9Vnd ?? 0, expectedReturnPrice)` where `resistanceTarget = pivotR1Vnd` if `>= floorProfitPrice` else `floorProfitPrice` | Candidate sell price | Set `reason: "MOMENTUM_PIVOT_R1_EXIT"` |
+| Pivot / VWAP market exit | `referencePrice >= floorProfitPrice` (none of the above matched) | `max(floorProfitPrice, pivotAnchor, vwapVnd ?? referencePrice, referencePrice)` where `pivotAnchor = highestValidResistance ?? (pivotPointVnd >= floorProfitPrice ? pivotPointVnd : floorProfitPrice)` | Candidate sell price | Set `reason: "PIVOT_VWAP_MARKET_EXIT"` |
+| Wait at minimum profit floor | `referencePrice < floorProfitPrice` or missing intraday indicator | `max(floorProfitPrice, futureAnchor)` where `futureAnchor = min(expectedReturnPrice, pivotR1Vnd)` if `pivotR1Vnd >= floorProfitPrice` else `expectedReturnPrice` (or `floorProfitPrice` if no indicator) | Candidate sell price | Set `reason: "WAIT_AT_MIN_PROFIT_FLOOR"` or `"FLOOR_PROFIT_NO_INDICATOR"` |
+| Tick rounding | Apply HOSE tick-size rounding (`roundHoseTick(max(floorProfitPrice, candidate), "nearest")`) | Tick-rounded VND price | Prerequisite step | Compute `targetPrice` and `targetProfitRatio` |
+| New sell order profit guard | No existing open sell order; `currentMarketVnd == null` or `currentProfitRatio <= 0.025` or `sellableQty - sellingQty <= 0` | N/A | Skip | Omit holding from output |
+| Emit create sell order | No existing open sell order; `currentProfitRatio > 0.025` and `orderQty > 0` | `targetPrice` | `CREATE_SELL_ORDER` | Build `createOrderRequest` with `accountNo`, `symbol`, `side: "S"`, `orderType: "LO"`, `quantity: String(orderQty)`, `price: String(targetPrice)`, `reason`; `modifyOrderRequest: null` |
+| Modify open sell order | Existing open sell order; `targetPrice != currentOrderPrice`, `abs(targetPrice - currentOrderPrice) / currentOrderPrice >= 0.0015`, and `targetPrice >= floorProfitPrice` | `targetPrice` | `MODIFY_SELL_ORDER` | Build `modifyOrderRequest` with `orderId`, `clientRequestId`, `symbol`, `side: "S"`, `orderType`, `quantity: String(existingOrder.remainingQty)`, `price: String(targetPrice)`, `reason`; `createOrderRequest: null` |
+| Hold open sell order | Existing open sell order does not meet modify threshold or floor criteria | `currentOrderPrice` | `HOLD_SELL_ORDER` | Set `reason: "BELOW_MIN_CHANGE_OR_ALREADY_OPTIMAL"`, `createOrderRequest: null`, `modifyOrderRequest: null` |

@@ -1,0 +1,762 @@
+{
+  "name": "Stock___SSI_intraday_Adjust_Orders",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c01f33e9-5edb-4fbb-8229-f6b3dd250ba4",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        360,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "query.send_otp",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b4d7da95-c72b-45be-b683-cf27a28e5ca0",
+      "name": "Set",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.ssi.com.vn/api/v3/trading/orderBook",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "accountNo",
+              "value": "={{ $env.SSI_ACCOUNT_NO }}"
+            },
+            {
+              "name": "from",
+              "value": "={{ $now.minus({ days: 5 }).toUTC().toFormat(\"yyyy/MM/dd\") }}"
+            },
+            {
+              "name": "to",
+              "value": "={{ $now.toUTC().toFormat(\"yyyy/MM/dd'\") }}"
+            },
+            {
+              "name": "orderStatus",
+              "value": "={{ $json.orderStatus }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.accessToken }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "id": "25a2ce8c-a0d8-4659-9caf-d709dd90f58b",
+      "name": "Get Order Trade Book",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1420,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "8ae46503-1170-476e-9619-642305ab2469",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const validStatuses = ['PD', 'WA', 'RS', 'SD', 'QU'];\n\nreturn $input.all().flatMap(({ json }) => {\n\n  return validStatuses.map(status => ({\n      json: {\n        orderStatus: status,\n        accessToken: json.accessToken,\n      },\n    }));\n});"
+      },
+      "id": "9cf1939b-23bc-42c0-bc0f-41002a95ad97",
+      "name": "Set Order Status List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        980,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge orderList (including typo fallback) from every input item into one array.\nconst items = $input.all();\nconst mergedOrders = [];\n\nfor (const item of items) {\n  const json = item.json || {};\n  const rawList = json.orderList ?? json.data?.orderList ?? [];\n\n  if (!Array.isArray(rawList)) {\n    continue;\n  }\n\n  for (const order of rawList) {\n    mergedOrders.push({\n      ...order,\n      orderStatus: order.orderStatus ?? json.orderStatus ?? null,\n    });\n  }\n}\n\nreturn [{ json: { orderList: mergedOrders } }];"
+      },
+      "id": "587f6acb-ea39-4c3f-9292-b60e63edc747",
+      "name": "Merge Order Book",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.ssi.com.vn/api/v3/trading/position",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "accountNo",
+              "value": "={{ $env.SSI_ACCOUNT_NO }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Execute Workflow - SSI Auth').first().json.accessToken }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e2130431-4b6d-4dab-881a-be88dff6054a",
+      "name": "Get Trade Position",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2080,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "20"
+      },
+      "id": "d458f712-1f74-4696-8c75-3cd3ad670f43",
+      "name": "Execute Workflow - SSI Auth",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        760,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Split incoming orders from orderList into buy (side \"B\") and sell (side \"S\") arrays.\nconst items = $input.all();\nconst buyOrders = [];\nconst sellOrders = [];\n\nfor (const item of items) {\n  const json = item.json || {};\n  const rawList = json.orderList ?? json.orderLisst ?? json.data?.orderList ?? [];\n\n  if (!Array.isArray(rawList)) {\n    continue;\n  }\n\n  for (const order of rawList) {\n    if (!order || typeof order !== \"object\") {\n      continue;\n    }\n\n    const side = String(order.side ?? \"\").trim().toUpperCase();\n    if (side === \"B\") {\n      buyOrders.push(order);\n    } else if (side === \"S\") {\n      sellOrders.push(order);\n    }\n  }\n}\n\nreturn [\n  {\n    json: {\n      buyOrders,\n      sellOrders,\n    },\n  },\n];"
+      },
+      "id": "986915ab-9635-4637-82f8-57e457d9bdcd",
+      "name": "Split Buy & Sell",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "orders",
+              "value": "={{ $json.buyOrders }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "979abd2d-0987-4746-8a2a-e98831977a9d",
+      "name": "Set B",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "orders",
+              "value": "={{ $json.sellOrders }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c01f117c-cd4d-4a50-adee-4a124756f0cc",
+      "name": "Set S",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date < latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "3b65d72e-2d31-4e09-a263-c1cd5b3a9a83",
+      "name": "Get Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2300,
+        620
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4e243189-b26b-4993-9666-181672feaab7",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        2520,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: build a BUY order modification payload using ClickHouse Pivot Points.\n\nconst HOSE_PRICE_SCALE = 1000;\nconst MIN_CHANGE_RATIO = 0.0015;\nconst RSI_OVERBOUGHT = 75;\nconst RSI_OVERSOLD = 30;\nconst SAFETY_DISCOUNT = 0.005;\n\nfunction roundHoseTick(vndPrice) {\n  if (vndPrice < 10000) {\n    return Math.round(vndPrice / 10) * 10;\n  }\n  if (vndPrice < 50000) {\n    return Math.round(vndPrice / 50) * 50;\n  }\n  return Math.round(vndPrice / 100) * 100;\n}\n\nfunction normalizeToVnd(value, referenceVndPrice) {\n  const num = Number(value);\n  if (!Number.isFinite(num) || num <= 0) {\n    return null;\n  }\n  if (referenceVndPrice >= 10000 && num < 1000) {\n    return num * HOSE_PRICE_SCALE;\n  }\n  return num;\n}\n\nfunction extractInput(inputItems) {\n  let orders = [];\n  let row = null;\n\n  for (const item of inputItems) {\n    const json = item.json;\n    if (Array.isArray(json)) {\n      for (const entry of json) {\n        if (Array.isArray(entry.orders)) {\n          orders = entry.orders;\n        }\n        if (Array.isArray(entry.data) && entry.data.length > 0) {\n          row = entry.data[0];\n        }\n      }\n    } else if (json && typeof json === \"object\") {\n      if (Array.isArray(json.orders)) {\n        orders = json.orders;\n      }\n      if (Array.isArray(json.data) && json.data.length > 0) {\n        row = json.data[0];\n      }\n    }\n  }\n\n  return { order: orders[0] || null, row };\n}\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst { order, row } = extractInput(sourceItems);\n\nif (!order || !row) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"MISSING_ORDER_OR_INDICATOR_DATA\",\n      },\n    },\n  ];\n}\n\nconst orderSymbol = String(order.symbol || \"\").trim().toUpperCase();\nconst indicatorSymbol = String(row.stock_key || \"\").trim().toUpperCase();\n\nif (orderSymbol !== indicatorSymbol) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"SYMBOL_MISMATCH\",\n        orderSymbol,\n        indicatorSymbol,\n        orderId: order.orderId,\n      },\n    },\n  ];\n}\n\nconst currentPrice = Number(order.price);\nconst filledQty = Number(order.filledQty || 0);\nconst qty = Number(order.quantity || 0);\nconst remainingQty = Math.max(0, qty - filledQty);\n\nif (\n  order.side !== \"B\" ||\n  remainingQty <= 0 ||\n  order.orderStatus === \"FL\" ||\n  order.orderStatus === \"CA\"\n) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"ORDER_NOT_MODIFIABLE\",\n        orderId: order.orderId,\n        orderStatus: order.orderStatus,\n        remainingQty,\n      },\n    },\n  ];\n}\n\nconst matchedVnd = normalizeToVnd(row.intraday_matched_price, currentPrice);\nconst vwapVnd = normalizeToVnd(row.intraday_vwap, currentPrice);\nconst ema9Vnd = normalizeToVnd(row.intraday_ema_9, currentPrice);\nconst lowVnd = normalizeToVnd(row.intraday_low, currentPrice);\nconst highVnd = normalizeToVnd(row.intraday_high, currentPrice);\n\nconst pivotS2Vnd = normalizeToVnd(row.pivot_s2 ?? row.s2, currentPrice);\nconst pivotS1Vnd = normalizeToVnd(row.pivot_s1 ?? row.s1, currentPrice);\nconst pivotPointVnd = normalizeToVnd(row.pivot_point ?? row.prev_close, currentPrice);\nconst pivotR1Vnd = normalizeToVnd(row.pivot_r1 ?? row.r1, currentPrice);\nconst pivotR2Vnd = normalizeToVnd(row.pivot_r2 ?? row.r2, currentPrice);\n\nconst pivotLevels = [pivotS2Vnd, pivotS1Vnd, pivotPointVnd, pivotR1Vnd, pivotR2Vnd]\n  .filter((v) => v !== null)\n  .sort((a, b) => a - b);\n\nconst rsi =\n  row.intraday_rsi_7 !== null && row.intraday_rsi_7 !== undefined\n    ? Number(row.intraday_rsi_7)\n    : Number(row.rsi_7 ?? 50);\n\nconst referencePrice = matchedVnd ?? vwapVnd ?? currentPrice;\n\nlet targetPrice = currentPrice;\nlet action = \"HOLD\";\nlet reason = \"NO_ADJUSTMENT_NEEDED\";\n\nif (rsi >= RSI_OVERBOUGHT) {\n  const anchor = vwapVnd ?? pivotR1Vnd ?? pivotPointVnd ?? referencePrice;\n  targetPrice = Math.min(currentPrice, anchor);\n  if (pivotR2Vnd !== null && referencePrice >= pivotR2Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd ?? anchor);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERBOUGHT_PIVOT_PULLBACK\";\n} else if (rsi <= RSI_OVERSOLD) {\n  const supportAnchor = pivotS2Vnd ?? pivotS1Vnd ?? lowVnd ?? referencePrice;\n  targetPrice = supportAnchor * (1 - SAFETY_DISCOUNT);\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERSOLD_PIVOT_S2_BID\";\n} else if (\n  vwapVnd !== null &&\n  ema9Vnd !== null &&\n  referencePrice >= vwapVnd &&\n  ema9Vnd >= vwapVnd\n) {\n  const momentumAnchor = Math.max(vwapVnd, ema9Vnd, pivotPointVnd ?? 0);\n  targetPrice = Math.min(referencePrice, momentumAnchor);\n  if (pivotR1Vnd !== null && referencePrice >= pivotR1Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"INTRADAY_MOMENTUM_PIVOT_ANCHOR\";\n} else if (vwapVnd !== null || pivotPointVnd !== null || pivotS1Vnd !== null) {\n  const supportCandidate = pivotS1Vnd ?? pivotPointVnd ?? vwapVnd;\n  const baseAnchor =\n    vwapVnd !== null && pivotPointVnd !== null\n      ? Math.min(vwapVnd, pivotPointVnd)\n      : (vwapVnd ?? supportCandidate);\n  targetPrice = Math.min(referencePrice, baseAnchor);\n  action = \"MODIFY_PRICE\";\n  reason = \"PIVOT_VWAP_REVERSION_ANCHOR\";\n}\n\nconst newPrice = roundHoseTick(targetPrice);\nconst priceDelta = newPrice - currentPrice;\nconst changeRatio = currentPrice > 0 ? Math.abs(priceDelta) / currentPrice : 0;\n\nif (action === \"MODIFY_PRICE\" && (newPrice === currentPrice || changeRatio < MIN_CHANGE_RATIO)) {\n  action = \"HOLD\";\n  reason = \"BELOW_MIN_CHANGE_THRESHOLD\";\n}\n\nconst modifyOrderRequest =\n  action === \"MODIFY_PRICE\"\n    ? {\n        orderId: order.orderId,\n        clientRequestId: order.clientRequestId,\n        symbol: orderSymbol,\n        side: order.side,\n        orderType: order.orderType,\n        quantity: String(remainingQty),\n        price: String(newPrice),\n        reason,\n      }\n    : null;\n\nreturn [\n  {\n    json: {\n      action,\n      reason,\n      symbol: orderSymbol,\n      orderId: order.orderId,\n      pivotSourceTradeDate: row.pivot_source_trade_date ?? null,\n      currentPrice,\n      newPrice,\n      priceDelta,\n      effectiveRsi: rsi,\n      matchedVnd,\n      vwapVnd,\n      ema9Vnd,\n      highVnd,\n      lowVnd,\n      pivotS2Vnd,\n      pivotS1Vnd,\n      pivotPointVnd,\n      pivotR1Vnd,\n      pivotR2Vnd,\n      pivotLevels,\n      modifyOrderRequest,\n    },\n  },\n];"
+      },
+      "id": "8aec0398-f101-4930-a057-2c86e36740ab",
+      "name": "Apply BUY adjust Strategy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2740,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract unique stock symbols from input items\nconst items = $input.all();\nconst symbolSet = new Set();\n\nfor (const item of items) {\n  const orders = item.json?.orders ?? [];\n  for (const order of orders) {\n    if (order?.symbol) {\n      symbolSet.add(String(order.symbol).trim().toUpperCase());\n    }\n  }\n}\n\nconst uniqueSymbols = Array.from(symbolSet);\n// Format as ClickHouse array literal: ['VJC']\nconst symbolsLiteral =\n  \"[\" + uniqueSymbols.map((s) => `'${s.replace(/'/g, \"''\")}'`).join(\", \") + \"]\";\n\nreturn [{ json: { symbols: uniqueSymbols, symbolsLiteral } }];"
+      },
+      "id": "1ef5b430-04ee-4d54-b3f2-8d8c607627ed",
+      "name": "Get Stock Symbols",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2100,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "path": "c5a1b4c6-ee03-4375-a7d7-023cb7e9043e",
+        "options": {}
+      },
+      "id": "9dae7162-54c9-40fe-b6d7-53dbdec5a8ff",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        360,
+        440
+      ],
+      "webhookId": "c5a1b4c6-ee03-4375-a7d7-023cb7e9043e"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract unique stock symbols from equity items\nconst items = $input.all();\nconst symbolSet = new Set();\n\nfor (const item of items) {\n  const equity = item.json?.equity ?? [];\n  for (const holding of equity) {\n    if (holding?.symbol) {\n      symbolSet.add(String(holding.symbol).trim().toUpperCase());\n    }\n  }\n}\n\nconst uniqueSymbols = Array.from(symbolSet);\n// Format as ClickHouse array literal: ['VJC']\nconst symbolsLiteral =\n  \"[\" + uniqueSymbols.map((s) => `'${s.replace(/'/g, \"''\")}'`).join(\", \") + \"]\";\n\nreturn [{ json: { symbols: uniqueSymbols, symbolsLiteral } }];"
+      },
+      "id": "7ef09334-abdb-436e-8ce0-d7a9814f3fc7",
+      "name": "Get Stock Symbols1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        2280,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clickhouse:8123",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-ClickHouse-User",
+              "value": "n8n"
+            },
+            {
+              "name": "X-ClickHouse-Key",
+              "value": "n8n_pass"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date < latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
+        "options": {}
+      },
+      "id": "6169d15c-96dc-4c99-8fc9-74d35596fc3c",
+      "name": "Get Context1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        2480,
+        60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9313659a-4069-4f73-9f20-855bcd4bd954",
+      "name": "Merge1",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        2720,
+        160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "06e64cfa-544f-4cc1-b611-5b86f01f933d",
+      "name": "Merge2",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        2920,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: create or optimize SELL orders using ClickHouse Pivot Points.\n\nconst MIN_PROFIT_RATIO = 0.025;\nconst MIN_CHANGE_RATIO = 0.0015;\nconst HOSE_PRICE_SCALE = 1000;\nconst OVERBOUGHT_RSI = 70;\nconst STRONG_RSI = 62;\nconst OVERBOUGHT_PIVOT_BUFFER = 1.005;\n\nfunction roundHoseTick(vndPrice, mode = \"nearest\") {\n  let step = 100;\n  if (vndPrice < 10000) {\n    step = 10;\n  } else if (vndPrice < 50000) {\n    step = 50;\n  }\n\n  if (mode === \"ceil\") {\n    return Math.ceil(vndPrice / step) * step;\n  }\n  if (mode === \"floor\") {\n    return Math.floor(vndPrice / step) * step;\n  }\n  return Math.round(vndPrice / step) * step;\n}\n\nfunction normalizeToVnd(value, referenceCostPrice) {\n  const num = Number(value);\n  if (!Number.isFinite(num) || num <= 0) {\n    return null;\n  }\n  if (referenceCostPrice >= 10000 && num < 1000) {\n    return num * HOSE_PRICE_SCALE;\n  }\n  return num;\n}\n\nfunction extractContext(items) {\n  const equityMap = new Map();\n  const indicatorMap = new Map();\n  const openSellOrdersMap = new Map();\n\n  const inactiveStatuses = new Set([\"FL\", \"CA\", \"RE\", \"RJ\", \"EX\"]);\n\n  for (const item of items) {\n    const payload = item.json;\n    const entries = Array.isArray(payload) ? payload : [payload];\n\n    for (const entry of entries) {\n      if (!entry || typeof entry !== \"object\") {\n        continue;\n      }\n\n      if (Array.isArray(entry.equity)) {\n        for (const holding of entry.equity) {\n          const symbol = String(holding?.symbol || \"\").trim().toUpperCase();\n          if (symbol) {\n            equityMap.set(symbol, holding);\n          }\n        }\n      }\n\n      if (Array.isArray(entry.data)) {\n        for (const row of entry.data) {\n          const symbol = String(row?.stock_key || \"\").trim().toUpperCase();\n          if (symbol) {\n            indicatorMap.set(symbol, row);\n          }\n        }\n      }\n\n      if (Array.isArray(entry.orders)) {\n        for (const order of entry.orders) {\n          const symbol = String(order?.symbol || \"\").trim().toUpperCase();\n          const side = String(order?.side || \"\").trim().toUpperCase();\n          const status = String(order?.orderStatus || \"\").trim().toUpperCase();\n          const qty = Number(order?.quantity || 0);\n          const filledQty = Number(order?.filledQty || 0);\n          const remainingQty = Math.max(0, qty - filledQty);\n\n          if (symbol && side === \"S\" && remainingQty > 0 && !inactiveStatuses.has(status)) {\n            openSellOrdersMap.set(symbol, { ...order, remainingQty });\n          }\n        }\n      }\n    }\n  }\n\n  return { equityMap, indicatorMap, openSellOrdersMap };\n}\n\nfunction extractPivotLevels(indicator, costPrice) {\n  if (!indicator) {\n    return {\n      pivotS2Vnd: null,\n      pivotS1Vnd: null,\n      pivotPointVnd: null,\n      pivotR1Vnd: null,\n      pivotR2Vnd: null,\n      pivotLevels: [],\n    };\n  }\n\n  const pivotS2Vnd = normalizeToVnd(indicator.pivot_s2 ?? indicator.s2, costPrice);\n  const pivotS1Vnd = normalizeToVnd(indicator.pivot_s1 ?? indicator.s1, costPrice);\n  const pivotPointVnd = normalizeToVnd(\n    indicator.pivot_point ?? indicator.prev_close,\n    costPrice\n  );\n  const pivotR1Vnd = normalizeToVnd(indicator.pivot_r1 ?? indicator.r1, costPrice);\n  const pivotR2Vnd = normalizeToVnd(indicator.pivot_r2 ?? indicator.r2, costPrice);\n\n  const pivotLevels = [\n    pivotS2Vnd,\n    pivotS1Vnd,\n    pivotPointVnd,\n    pivotR1Vnd,\n    pivotR2Vnd,\n  ]\n    .filter((v) => v !== null)\n    .sort((a, b) => a - b);\n\n  return {\n    pivotS2Vnd,\n    pivotS1Vnd,\n    pivotPointVnd,\n    pivotR1Vnd,\n    pivotR2Vnd,\n    pivotLevels,\n  };\n}\n\nfunction computeTargetSellPrice(costPrice, indicator, currentMarketVnd) {\n  const minProfitPrice = costPrice * (1 + MIN_PROFIT_RATIO);\n  const floorProfitPrice = roundHoseTick(minProfitPrice, \"ceil\");\n  const pivots = extractPivotLevels(indicator, costPrice);\n\n  if (!indicator) {\n    return {\n      targetPrice: floorProfitPrice,\n      floorProfitPrice,\n      reason: \"FLOOR_PROFIT_NO_INDICATOR\",\n      effectiveRsi: null,\n      vwapVnd: null,\n      highVnd: null,\n      ...pivots,\n    };\n  }\n\n  const vwapVnd = normalizeToVnd(indicator.intraday_vwap, costPrice);\n  const highVnd = normalizeToVnd(indicator.intraday_high, costPrice);\n  const ema9Vnd = normalizeToVnd(indicator.intraday_ema_9, costPrice);\n\n  const rsi =\n    indicator.intraday_rsi_7 !== null && indicator.intraday_rsi_7 !== undefined\n      ? Number(indicator.intraday_rsi_7)\n      : Number(indicator.rsi_7 ?? 50);\n\n  const expectedReturn = Number(indicator.expected_return_t2_n20 ?? 0);\n  const expectedReturnPrice =\n    Number.isFinite(expectedReturn) && expectedReturn > 0\n      ? costPrice * (1 + Math.max(MIN_PROFIT_RATIO, expectedReturn))\n      : floorProfitPrice;\n\n  const referencePrice = currentMarketVnd ?? vwapVnd ?? floorProfitPrice;\n  const validResistances = [pivots.pivotR2Vnd, pivots.pivotR1Vnd].filter(\n    (v) => v !== null && v >= floorProfitPrice\n  );\n  const highestValidResistance =\n    validResistances.length > 0 ? Math.max(...validResistances) : null;\n\n  let candidate = floorProfitPrice;\n  let reason = \"FLOOR_PROFIT_TARGET\";\n\n  if (rsi >= OVERBOUGHT_RSI) {\n    const upperAnchor = Math.max(\n      floorProfitPrice,\n      pivots.pivotR2Vnd ?? 0,\n      pivots.pivotR1Vnd ?? 0,\n      highVnd ?? 0,\n      vwapVnd ?? 0,\n      referencePrice\n    );\n    candidate = Math.max(\n      upperAnchor * OVERBOUGHT_PIVOT_BUFFER,\n      highestValidResistance ?? floorProfitPrice\n    );\n    reason = \"RSI_OVERBOUGHT_PIVOT_EXIT\";\n  } else if (rsi >= STRONG_RSI && referencePrice >= floorProfitPrice) {\n    const resistanceTarget =\n      pivots.pivotR1Vnd !== null && pivots.pivotR1Vnd >= floorProfitPrice\n        ? pivots.pivotR1Vnd\n        : floorProfitPrice;\n    candidate = Math.max(\n      floorProfitPrice,\n      resistanceTarget,\n      referencePrice,\n      vwapVnd ?? 0,\n      ema9Vnd ?? 0,\n      expectedReturnPrice\n    );\n    reason = \"MOMENTUM_PIVOT_R1_EXIT\";\n  } else if (referencePrice >= floorProfitPrice) {\n    const pivotAnchor =\n      highestValidResistance ??\n      (pivots.pivotPointVnd !== null && pivots.pivotPointVnd >= floorProfitPrice\n        ? pivots.pivotPointVnd\n        : floorProfitPrice);\n    candidate = Math.max(\n      floorProfitPrice,\n      pivotAnchor,\n      vwapVnd ?? referencePrice,\n      referencePrice\n    );\n    reason = \"PIVOT_VWAP_MARKET_EXIT\";\n  } else {\n    const futureAnchor =\n      pivots.pivotR1Vnd !== null && pivots.pivotR1Vnd >= floorProfitPrice\n        ? Math.min(expectedReturnPrice, pivots.pivotR1Vnd)\n        : expectedReturnPrice;\n    candidate = Math.max(floorProfitPrice, futureAnchor);\n    reason = \"WAIT_AT_MIN_PROFIT_FLOOR\";\n  }\n\n  const targetPrice = roundHoseTick(Math.max(floorProfitPrice, candidate), \"nearest\");\n\n  return {\n    targetPrice,\n    floorProfitPrice,\n    reason,\n    effectiveRsi: rsi,\n    vwapVnd,\n    highVnd,\n    ...pivots,\n  };\n}\n\nconst { equityMap, indicatorMap, openSellOrdersMap } = extractContext($input.all());\nconst outputs = [];\n\nfor (const [symbol, holding] of equityMap.entries()) {\n  const accountNo = String(holding.accountNo || \"\").trim();\n  const costPrice = Number(holding.costPrice || 0);\n  const sellableQty = Number(holding.sellableQuantity || 0);\n  const sellingQty = Number(holding.sellingQuantity || 0);\n  const existingOrder = openSellOrdersMap.get(symbol) || null;\n\n  if (sellableQty <= 0 || costPrice <= 0) {\n    continue;\n  }\n\n  const indicator = indicatorMap.get(symbol) || null;\n\n  const currentMarketVnd = indicator\n    ? normalizeToVnd(indicator.intraday_matched_price, costPrice) ??\n      normalizeToVnd(indicator.intraday_vwap, costPrice) ??\n      normalizeToVnd(indicator.intraday_high, costPrice) ??\n      normalizeToVnd(indicator.intraday_ema_9, costPrice)\n    : null;\n\n  const currentProfitRatio =\n    currentMarketVnd !== null ? (currentMarketVnd - costPrice) / costPrice : null;\n\n  const calc = computeTargetSellPrice(costPrice, indicator, currentMarketVnd);\n  const targetProfitRatio = (calc.targetPrice - costPrice) / costPrice;\n\n  if (!existingOrder) {\n    if (currentMarketVnd === null || currentProfitRatio <= MIN_PROFIT_RATIO) {\n      continue;\n    }\n\n    const orderQty = Math.max(0, sellableQty - sellingQty);\n    if (orderQty <= 0) {\n      continue;\n    }\n\n    outputs.push({\n      json: {\n        action: \"CREATE_SELL_ORDER\",\n        reason: calc.reason,\n        symbol,\n        accountNo,\n        pivotSourceTradeDate: indicator?.pivot_source_trade_date ?? null,\n        costPrice,\n        currentMarketVnd,\n        currentProfitRatio: Number(currentProfitRatio.toFixed(6)),\n        targetPrice: calc.targetPrice,\n        floorProfitPrice: calc.floorProfitPrice,\n        targetProfitRatio: Number(targetProfitRatio.toFixed(6)),\n        effectiveRsi: calc.effectiveRsi,\n        vwapVnd: calc.vwapVnd,\n        highVnd: calc.highVnd,\n        pivotS2Vnd: calc.pivotS2Vnd,\n        pivotS1Vnd: calc.pivotS1Vnd,\n        pivotPointVnd: calc.pivotPointVnd,\n        pivotR1Vnd: calc.pivotR1Vnd,\n        pivotR2Vnd: calc.pivotR2Vnd,\n        pivotLevels: calc.pivotLevels,\n        createOrderRequest: {\n          accountNo,\n          symbol,\n          side: \"S\",\n          orderType: \"LO\",\n          quantity: String(orderQty),\n          price: String(calc.targetPrice),\n          reason: calc.reason,\n        },\n        modifyOrderRequest: null,\n      },\n    });\n    continue;\n  }\n\n  const currentOrderPrice = Number(existingOrder.price || 0);\n  const delta = calc.targetPrice - currentOrderPrice;\n  const changeRatio = currentOrderPrice > 0 ? Math.abs(delta) / currentOrderPrice : 1;\n\n  const shouldModify =\n    calc.targetPrice !== currentOrderPrice &&\n    changeRatio >= MIN_CHANGE_RATIO &&\n    calc.targetPrice >= calc.floorProfitPrice;\n\n  if (shouldModify) {\n    outputs.push({\n      json: {\n        action: \"MODIFY_SELL_ORDER\",\n        reason: calc.reason,\n        symbol,\n        accountNo,\n        orderId: existingOrder.orderId,\n        pivotSourceTradeDate: indicator?.pivot_source_trade_date ?? null,\n        costPrice,\n        currentMarketVnd,\n        currentProfitRatio:\n          currentProfitRatio !== null ? Number(currentProfitRatio.toFixed(6)) : null,\n        currentOrderPrice,\n        targetPrice: calc.targetPrice,\n        priceDelta: delta,\n        floorProfitPrice: calc.floorProfitPrice,\n        targetProfitRatio: Number(targetProfitRatio.toFixed(6)),\n        effectiveRsi: calc.effectiveRsi,\n        pivotS2Vnd: calc.pivotS2Vnd,\n        pivotS1Vnd: calc.pivotS1Vnd,\n        pivotPointVnd: calc.pivotPointVnd,\n        pivotR1Vnd: calc.pivotR1Vnd,\n        pivotR2Vnd: calc.pivotR2Vnd,\n        pivotLevels: calc.pivotLevels,\n        createOrderRequest: null,\n        modifyOrderRequest: {\n          orderId: existingOrder.orderId,\n          clientRequestId: existingOrder.clientRequestId,\n          symbol,\n          side: \"S\",\n          orderType: existingOrder.orderType || \"LO\",\n          quantity: String(existingOrder.remainingQty),\n          price: String(calc.targetPrice),\n          reason: calc.reason,\n        },\n      },\n    });\n  } else {\n    outputs.push({\n      json: {\n        action: \"HOLD_SELL_ORDER\",\n        reason: \"BELOW_MIN_CHANGE_OR_ALREADY_OPTIMAL\",\n        symbol,\n        accountNo,\n        orderId: existingOrder.orderId,\n        pivotSourceTradeDate: indicator?.pivot_source_trade_date ?? null,\n        costPrice,\n        currentMarketVnd,\n        currentProfitRatio:\n          currentProfitRatio !== null ? Number(currentProfitRatio.toFixed(6)) : null,\n        currentOrderPrice,\n        targetPrice: calc.targetPrice,\n        floorProfitPrice: calc.floorProfitPrice,\n        targetProfitRatio: Number(targetProfitRatio.toFixed(6)),\n        pivotS2Vnd: calc.pivotS2Vnd,\n        pivotS1Vnd: calc.pivotS1Vnd,\n        pivotPointVnd: calc.pivotPointVnd,\n        pivotR1Vnd: calc.pivotR1Vnd,\n        pivotR2Vnd: calc.pivotR2Vnd,\n        pivotLevels: calc.pivotLevels,\n        createOrderRequest: null,\n        modifyOrderRequest: null,\n      },\n    });\n  }\n}\n\nreturn outputs;"
+      },
+      "id": "625f4c64-a8f5-4ab8-9b20-6b8518156b14",
+      "name": "Apply SELL adjust Strategy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "22"
+      },
+      "id": "3d23d125-012c-4bad-9766-87d744edcdd0",
+      "name": "Execute Workflow - Notification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        3160,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "query.type",
+              "value": "adjust"
+            },
+            {
+              "name": "adjust",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "74b25f7d-b6d8-4126-b1b4-fee6da09f341",
+      "name": "Set1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "query.type",
+              "value": "adjust"
+            },
+            {
+              "name": "adjust",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "981993fe-594f-499c-9567-a3d7dcc69ca5",
+      "name": "Set2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        3340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "22"
+      },
+      "id": "7439feaa-9d61-4c4a-bb88-7878fa10cd97",
+      "name": "Execute Workflow - Notification1",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        3540,
+        200
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - SSI Auth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [
+          {
+            "node": "Get Order Trade Book",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Order Book",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Order Trade Book": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Order Status List": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - SSI Auth": {
+      "main": [
+        [
+          {
+            "node": "Set Order Status List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Order Book": {
+      "main": [
+        [
+          {
+            "node": "Split Buy & Sell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Buy & Sell": {
+      "main": [
+        [
+          {
+            "node": "Set B",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Set S",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set B": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Stock Symbols",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Context": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Apply BUY adjust Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock Symbols": {
+      "main": [
+        [
+          {
+            "node": "Get Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Trade Position": {
+      "main": [
+        [
+          {
+            "node": "Get Stock Symbols1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get Stock Symbols1": {
+      "main": [
+        [
+          {
+            "node": "Get Context1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Context1": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set S": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Get Trade Position",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Apply SELL adjust Strategy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply BUY adjust Strategy": {
+      "main": [
+        [
+          {
+            "node": "Set1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set1": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply SELL adjust Strategy": {
+      "main": [
+        [
+          {
+            "node": "Set2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set2": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - Notification1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "49db3bfe-2b27-489d-af7f-1adbc69144ca",
+  "id": "27",
+  "meta": {
+    "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
+  },
+  "tags": []
+}

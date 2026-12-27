@@ -164,7 +164,7 @@ The exports currently expose the following active state:
 | `Stock___Track_Technical_Indicators.json` | Yes | `POST /webhook/track-technical-indicators` |
 | `Stock___Track_Market_Flow_Indicators.json` | Yes | `POST /webhook/track-market-flow-indicators` |
 | `Stock___Optimize_Buy_Strategy.json` | Yes | `POST /webhook/optimize-buy-strategy` |
-| `Stock___SSI_Auth.json` | No | `POST /webhook/ssi-auth` |
+| `Stock___SSI_Auth.json` | Yes | `GET /webhook/ssi-auth` |
 | `Stock___SSI_Track_Account_Balance.json` | Yes | `POST /webhook/ssi-track-account-balance` |
 | `Stock___SSI_Trade_Orders.json` | Yes | `POST /webhook/ssi-trade-order`; weekday schedule at 01:15 |
 | `Stock___SSI_Trade_Orders_FCO.json` | Yes | `POST /webhook/ssi-trade-order` |
@@ -307,6 +307,17 @@ docker compose up -d --force-recreate n8n
 ```
 
 Keep real credentials private; `.env` is ignored by Git and must not be committed.
+
+### SSI authentication workflow
+
+`Stock___SSI_Auth.json` is the shared authentication workflow used by the SSI order workflows. It reads and writes the current SSI token set in Redis under `stock:ssi:auth`; make sure the n8n Redis credential is configured.
+
+- Calls without `send_otp=true` reuse a valid access token and refresh it when the refresh token is still valid.
+- Access tokens are treated as expired three minutes before their SSI `expiresAt` time to avoid using a token at the edge of expiry.
+- To initiate the OTP authentication path manually, call `GET http://localhost:5678/webhook/ssi-auth?send_otp=true`. The matching [SSI Auth request](web_hook/Stock/SSI%20Auth-1.request.yaml) is available for API clients.
+- If a refresh token is no longer usable, callers that pass `send_otp=true` can request a new OTP before obtaining and saving tokens.
+
+The workflow stores all successful and failed execution data, manual executions, and execution progress. Execution records can therefore contain SSI access and refresh tokens; restrict access to n8n execution history and configure an appropriate execution-data retention policy.
 
 ## Optional Telegram Notifications
 

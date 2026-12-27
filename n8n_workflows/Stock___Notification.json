@@ -749,6 +749,63 @@
         -220,
         -40
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{(Array.isArray($json.query?.type) ? $json.query.type : [$json.query?.type]).includes('adjust')}}",
+              "value2": "={{ true }}"
+            }
+          ]
+        },
+        "combineOperation": "any"
+      },
+      "id": "1b869094-2ad4-49cd-9ad8-98c62dbf883b",
+      "name": "IF Adjust",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_BOT_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "c9b0b7a9-68f0-4deb-a593-b128cac11e79",
+      "name": "Telegram - Send mess Adjust Order",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        760,
+        -160
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "3",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: format Telegram HTML notifications for order adjustment outputs.\n\nfunction escapeHtml(value) {\n  return String(value ?? \"\")\n    .replace(/&/g, \"&amp;\")\n    .replace(/</g, \"&lt;\")\n    .replace(/>/g, \"&gt;\")\n    .replace(/\"/g, \"&quot;\");\n}\n\nfunction formatVnd(value) {\n  const num = Number(value);\n  if (!Number.isFinite(num) || num <= 0) {\n    return \"N/A\";\n  }\n  return `${Math.round(num).toLocaleString(\"en-US\")} VND`;\n}\n\nfunction formatSignedVnd(value) {\n  const num = Number(value);\n  if (!Number.isFinite(num)) {\n    return \"N/A\";\n  }\n  const sign = num > 0 ? \"+\" : \"\";\n  return `${sign}${Math.round(num).toLocaleString(\"en-US\")} VND`;\n}\n\nfunction formatPercentDelta(currentPrice, newPrice) {\n  const curr = Number(currentPrice);\n  const next = Number(newPrice);\n  if (!Number.isFinite(curr) || curr <= 0 || !Number.isFinite(next)) {\n    return \"N/A\";\n  }\n  const pct = ((next - curr) / curr) * 100;\n  const sign = pct > 0 ? \"+\" : \"\";\n  return `${sign}${pct.toFixed(2)}%`;\n}\n\nfunction formatNum(value, decimals = 2) {\n  const num = Number(value);\n  if (!Number.isFinite(num)) {\n    return \"N/A\";\n  }\n  return num.toFixed(decimals);\n}\n\nfunction resolveBadge(action) {\n  switch (action) {\n    case \"MODIFY_PRICE\":\n    case \"MODIFY_SELL_ORDER\":\n      return \"ADJUST\";\n    case \"CREATE_SELL_ORDER\":\n      return \"CREATE\";\n    case \"HOLD\":\n    case \"HOLD_SELL_ORDER\":\n      return \"HOLD\";\n    case \"SKIP\":\n      return \"SKIP\";\n    default:\n      return String(action || \"INFO\");\n  }\n}\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst messages = [];\n\nfor (const item of sourceItems) {\n  const d = item.json || {};\n  const action = String(d.action || \"INFO\").trim().toUpperCase();\n  const badge = resolveBadge(action);\n  const symbol = escapeHtml(d.symbol || d.orderSymbol || \"UNKNOWN\");\n  const orderId = escapeHtml(d.orderId || \"N/A\");\n  const reason = escapeHtml(d.reason || \"N/A\");\n\n  const currentPrice = d.currentPrice ?? d.currentOrderPrice ?? null;\n  const nextPrice = d.newPrice ?? d.targetPrice ?? currentPrice;\n  const delta =\n    d.priceDelta ??\n    (Number.isFinite(Number(nextPrice)) && Number.isFinite(Number(currentPrice))\n      ? Number(nextPrice) - Number(currentPrice)\n      : null);\n\n  const side =\n    d.modifyOrderRequest?.side ||\n    d.createOrderRequest?.side ||\n    (action.includes(\"SELL\") ? \"S\" : \"B\");\n  const qty =\n    d.modifyOrderRequest?.quantity ||\n    d.createOrderRequest?.quantity ||\n    d.remainingQty ||\n    \"N/A\";\n\n  const lines = [\n    `<b>[${escapeHtml(badge)}] ${symbol}</b> (${escapeHtml(side)} | Order <code>${orderId}</code>)`,\n    `Action: <code>${escapeHtml(action)}</code> | Reason: <code>${reason}</code>`,\n  ];\n\n  if (currentPrice !== null || nextPrice !== null) {\n    lines.push(\n      `Price: <code>${formatVnd(currentPrice)}</code> -> <code>${formatVnd(nextPrice)}</code> (${formatSignedVnd(delta)}, ${formatPercentDelta(currentPrice, nextPrice)})`\n    );\n  }\n\n  if (action === \"CREATE_SELL_ORDER\" || action === \"MODIFY_PRICE\" || action === \"MODIFY_SELL_ORDER\") {\n    lines.push(`Qty: <code>${escapeHtml(qty)}</code>`);\n  }\n\n  const indicatorParts = [];\n  if (d.effectiveRsi !== undefined && d.effectiveRsi !== null) {\n    indicatorParts.push(`RSI7=${formatNum(d.effectiveRsi, 1)}`);\n  }\n  if (d.matchedVnd !== undefined && d.matchedVnd !== null) {\n    indicatorParts.push(`Match=${formatVnd(d.matchedVnd)}`);\n  }\n  if (d.vwapVnd !== undefined && d.vwapVnd !== null) {\n    indicatorParts.push(`VWAP=${formatVnd(d.vwapVnd)}`);\n  }\n  if (d.ema9Vnd !== undefined && d.ema9Vnd !== null) {\n    indicatorParts.push(`EMA9=${formatVnd(d.ema9Vnd)}`);\n  }\n  if (indicatorParts.length > 0) {\n    lines.push(`Intraday: ${indicatorParts.join(\" | \")}`);\n  }\n\n  const pivotParts = [];\n  if (d.pivotS2Vnd !== undefined && d.pivotS2Vnd !== null) {\n    pivotParts.push(`S2=${formatVnd(d.pivotS2Vnd)}`);\n  }\n  if (d.pivotS1Vnd !== undefined && d.pivotS1Vnd !== null) {\n    pivotParts.push(`S1=${formatVnd(d.pivotS1Vnd)}`);\n  }\n  if (d.pivotPointVnd !== undefined && d.pivotPointVnd !== null) {\n    pivotParts.push(`P=${formatVnd(d.pivotPointVnd)}`);\n  }\n  if (d.pivotR1Vnd !== undefined && d.pivotR1Vnd !== null) {\n    pivotParts.push(`R1=${formatVnd(d.pivotR1Vnd)}`);\n  }\n  if (d.pivotR2Vnd !== undefined && d.pivotR2Vnd !== null) {\n    pivotParts.push(`R2=${formatVnd(d.pivotR2Vnd)}`);\n  }\n  if (pivotParts.length > 0) {\n    const dateSuffix = d.pivotSourceTradeDate\n      ? ` (${escapeHtml(d.pivotSourceTradeDate)})`\n      : \"\";\n    lines.push(`Pivot${dateSuffix}: ${pivotParts.join(\" | \")}`);\n  }\n\n  if (d.currentProfitRatio !== undefined && d.currentProfitRatio !== null) {\n    lines.push(\n      `Profit: cur <code>${(Number(d.currentProfitRatio) * 100).toFixed(2)}%</code>` +\n        (d.targetProfitRatio !== undefined && d.targetProfitRatio !== null\n          ? ` | tgt <code>${(Number(d.targetProfitRatio) * 100).toFixed(2)}%</code>`\n          : \"\")\n    );\n  }\n\n  messages.push({\n    json: {\n      parse_mode: \"HTML\",\n      symbol: d.symbol || d.orderSymbol || null,\n      orderId: d.orderId || null,\n      action,\n      text: lines.join(\"\\n\"),\n    },\n  });\n}\n\nreturn messages;"
+      },
+      "id": "d53ce65f-a650-4960-a671-ec9119abad15",
+      "name": "Format6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -160
+      ]
     }
   ],
   "pinData": {},
@@ -1105,6 +1162,11 @@
             "node": "IF OTP",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "IF Adjust",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1141,16 +1203,39 @@
           }
         ]
       ]
+    },
+    "IF Adjust": {
+      "main": [
+        [
+          {
+            "node": "Format6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format6": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Send mess Adjust Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
   "settings": {
     "saveDataErrorExecution": "all",
-    "saveDataSuccessExecution": "none",
-    "saveManualExecutions": false,
-    "callerPolicy": "workflowsFromSameOwner"
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataSuccessExecution": "all",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
   },
-  "versionId": "fb2a81d3-e2f4-4a7d-94e2-9f13b6c4fb43",
+  "versionId": "b747f4e6-1f09-430c-b5fd-4614d9ebb3d6",
   "id": "22",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
