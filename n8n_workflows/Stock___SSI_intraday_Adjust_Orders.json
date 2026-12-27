@@ -49,7 +49,7 @@
             },
             {
               "name": "to",
-              "value": "={{ $now.toUTC().toFormat(\"yyyy/MM/dd'\") }}"
+              "value": "={{ $now.plus({days: 1}).setZone('UTC+7').toFormat('yyyy/MM/dd') }}"
             },
             {
               "name": "orderStatus",
@@ -101,7 +101,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const validStatuses = ['PD', 'WA', 'RS', 'SD', 'QU'];\n\nreturn $input.all().flatMap(({ json }) => {\n\n  return validStatuses.map(status => ({\n      json: {\n        orderStatus: status,\n        accessToken: json.accessToken,\n      },\n    }));\n});"
+        "jsCode": "const validStatuses = ['PD', 'WA', 'RS', 'SD', 'QU', 'WM'];\n\nreturn $input.all().flatMap(({ json }) => {\n\n  return validStatuses.map(status => ({\n      json: {\n        orderStatus: status,\n        accessToken: json.accessToken,\n      },\n    }));\n});"
       },
       "id": "9cf1939b-23bc-42c0-bc0f-41002a95ad97",
       "name": "Set Order Status List",
@@ -272,7 +272,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// n8n Code node: build a BUY order modification payload using ClickHouse Pivot Points.\n\nconst HOSE_PRICE_SCALE = 1000;\nconst MIN_CHANGE_RATIO = 0.0015;\nconst RSI_OVERBOUGHT = 75;\nconst RSI_OVERSOLD = 30;\nconst SAFETY_DISCOUNT = 0.005;\n\nfunction roundHoseTick(vndPrice) {\n  if (vndPrice < 10000) {\n    return Math.round(vndPrice / 10) * 10;\n  }\n  if (vndPrice < 50000) {\n    return Math.round(vndPrice / 50) * 50;\n  }\n  return Math.round(vndPrice / 100) * 100;\n}\n\nfunction normalizeToVnd(value, referenceVndPrice) {\n  const num = Number(value);\n  if (!Number.isFinite(num) || num <= 0) {\n    return null;\n  }\n  if (referenceVndPrice >= 10000 && num < 1000) {\n    return num * HOSE_PRICE_SCALE;\n  }\n  return num;\n}\n\nfunction extractInput(inputItems) {\n  let orders = [];\n  let row = null;\n\n  for (const item of inputItems) {\n    const json = item.json;\n    if (Array.isArray(json)) {\n      for (const entry of json) {\n        if (Array.isArray(entry.orders)) {\n          orders = entry.orders;\n        }\n        if (Array.isArray(entry.data) && entry.data.length > 0) {\n          row = entry.data[0];\n        }\n      }\n    } else if (json && typeof json === \"object\") {\n      if (Array.isArray(json.orders)) {\n        orders = json.orders;\n      }\n      if (Array.isArray(json.data) && json.data.length > 0) {\n        row = json.data[0];\n      }\n    }\n  }\n\n  return { order: orders[0] || null, row };\n}\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst { order, row } = extractInput(sourceItems);\n\nif (!order || !row) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"MISSING_ORDER_OR_INDICATOR_DATA\",\n      },\n    },\n  ];\n}\n\nconst orderSymbol = String(order.symbol || \"\").trim().toUpperCase();\nconst indicatorSymbol = String(row.stock_key || \"\").trim().toUpperCase();\n\nif (orderSymbol !== indicatorSymbol) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"SYMBOL_MISMATCH\",\n        orderSymbol,\n        indicatorSymbol,\n        orderId: order.orderId,\n      },\n    },\n  ];\n}\n\nconst currentPrice = Number(order.price);\nconst filledQty = Number(order.filledQty || 0);\nconst qty = Number(order.quantity || 0);\nconst remainingQty = Math.max(0, qty - filledQty);\n\nif (\n  order.side !== \"B\" ||\n  remainingQty <= 0 ||\n  order.orderStatus === \"FL\" ||\n  order.orderStatus === \"CA\"\n) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"ORDER_NOT_MODIFIABLE\",\n        orderId: order.orderId,\n        orderStatus: order.orderStatus,\n        remainingQty,\n      },\n    },\n  ];\n}\n\nconst matchedVnd = normalizeToVnd(row.intraday_matched_price, currentPrice);\nconst vwapVnd = normalizeToVnd(row.intraday_vwap, currentPrice);\nconst ema9Vnd = normalizeToVnd(row.intraday_ema_9, currentPrice);\nconst lowVnd = normalizeToVnd(row.intraday_low, currentPrice);\nconst highVnd = normalizeToVnd(row.intraday_high, currentPrice);\n\nconst pivotS2Vnd = normalizeToVnd(row.pivot_s2 ?? row.s2, currentPrice);\nconst pivotS1Vnd = normalizeToVnd(row.pivot_s1 ?? row.s1, currentPrice);\nconst pivotPointVnd = normalizeToVnd(row.pivot_point ?? row.prev_close, currentPrice);\nconst pivotR1Vnd = normalizeToVnd(row.pivot_r1 ?? row.r1, currentPrice);\nconst pivotR2Vnd = normalizeToVnd(row.pivot_r2 ?? row.r2, currentPrice);\n\nconst pivotLevels = [pivotS2Vnd, pivotS1Vnd, pivotPointVnd, pivotR1Vnd, pivotR2Vnd]\n  .filter((v) => v !== null)\n  .sort((a, b) => a - b);\n\nconst rsi =\n  row.intraday_rsi_7 !== null && row.intraday_rsi_7 !== undefined\n    ? Number(row.intraday_rsi_7)\n    : Number(row.rsi_7 ?? 50);\n\nconst referencePrice = matchedVnd ?? vwapVnd ?? currentPrice;\n\nlet targetPrice = currentPrice;\nlet action = \"HOLD\";\nlet reason = \"NO_ADJUSTMENT_NEEDED\";\n\nif (rsi >= RSI_OVERBOUGHT) {\n  const anchor = vwapVnd ?? pivotR1Vnd ?? pivotPointVnd ?? referencePrice;\n  targetPrice = Math.min(currentPrice, anchor);\n  if (pivotR2Vnd !== null && referencePrice >= pivotR2Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd ?? anchor);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERBOUGHT_PIVOT_PULLBACK\";\n} else if (rsi <= RSI_OVERSOLD) {\n  const supportAnchor = pivotS2Vnd ?? pivotS1Vnd ?? lowVnd ?? referencePrice;\n  targetPrice = supportAnchor * (1 - SAFETY_DISCOUNT);\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERSOLD_PIVOT_S2_BID\";\n} else if (\n  vwapVnd !== null &&\n  ema9Vnd !== null &&\n  referencePrice >= vwapVnd &&\n  ema9Vnd >= vwapVnd\n) {\n  const momentumAnchor = Math.max(vwapVnd, ema9Vnd, pivotPointVnd ?? 0);\n  targetPrice = Math.min(referencePrice, momentumAnchor);\n  if (pivotR1Vnd !== null && referencePrice >= pivotR1Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"INTRADAY_MOMENTUM_PIVOT_ANCHOR\";\n} else if (vwapVnd !== null || pivotPointVnd !== null || pivotS1Vnd !== null) {\n  const supportCandidate = pivotS1Vnd ?? pivotPointVnd ?? vwapVnd;\n  const baseAnchor =\n    vwapVnd !== null && pivotPointVnd !== null\n      ? Math.min(vwapVnd, pivotPointVnd)\n      : (vwapVnd ?? supportCandidate);\n  targetPrice = Math.min(referencePrice, baseAnchor);\n  action = \"MODIFY_PRICE\";\n  reason = \"PIVOT_VWAP_REVERSION_ANCHOR\";\n}\n\nconst newPrice = roundHoseTick(targetPrice);\nconst priceDelta = newPrice - currentPrice;\nconst changeRatio = currentPrice > 0 ? Math.abs(priceDelta) / currentPrice : 0;\n\nif (action === \"MODIFY_PRICE\" && (newPrice === currentPrice || changeRatio < MIN_CHANGE_RATIO)) {\n  action = \"HOLD\";\n  reason = \"BELOW_MIN_CHANGE_THRESHOLD\";\n}\n\nconst modifyOrderRequest =\n  action === \"MODIFY_PRICE\"\n    ? {\n        orderId: order.orderId,\n        clientRequestId: order.clientRequestId,\n        symbol: orderSymbol,\n        side: order.side,\n        orderType: order.orderType,\n        quantity: String(remainingQty),\n        price: String(newPrice),\n        reason,\n      }\n    : null;\n\nreturn [\n  {\n    json: {\n      action,\n      reason,\n      symbol: orderSymbol,\n      orderId: order.orderId,\n      pivotSourceTradeDate: row.pivot_source_trade_date ?? null,\n      currentPrice,\n      newPrice,\n      priceDelta,\n      effectiveRsi: rsi,\n      matchedVnd,\n      vwapVnd,\n      ema9Vnd,\n      highVnd,\n      lowVnd,\n      pivotS2Vnd,\n      pivotS1Vnd,\n      pivotPointVnd,\n      pivotR1Vnd,\n      pivotR2Vnd,\n      pivotLevels,\n      modifyOrderRequest,\n    },\n  },\n];"
+        "jsCode": "// n8n Code node: build a BUY order modification payload using ClickHouse Pivot Points.\n\nconst HOSE_PRICE_SCALE = 1000;\nconst MIN_CHANGE_RATIO = 0.0015;\nconst RSI_OVERBOUGHT = 75;\nconst RSI_OVERSOLD = 30;\nconst SAFETY_DISCOUNT = 0.005;\n\nfunction roundHoseTick(vndPrice) {\n  if (vndPrice < 10000) {\n    return Math.round(vndPrice / 10) * 10;\n  }\n  if (vndPrice < 50000) {\n    return Math.round(vndPrice / 50) * 50;\n  }\n  return Math.round(vndPrice / 100) * 100;\n}\n\nfunction normalizeToVnd(value, referenceVndPrice) {\n  const num = Number(value);\n  if (!Number.isFinite(num) || num <= 0) {\n    return null;\n  }\n  if (referenceVndPrice >= 10000 && num < 1000) {\n    return num * HOSE_PRICE_SCALE;\n  }\n  return num;\n}\n\nfunction extractInput(inputItems) {\n  let orders = [];\n  let row = null;\n\n  for (const item of inputItems) {\n    const json = item.json;\n    if (Array.isArray(json)) {\n      for (const entry of json) {\n        if (Array.isArray(entry.orders)) {\n          orders = entry.orders;\n        }\n        if (Array.isArray(entry.data) && entry.data.length > 0) {\n          row = entry.data[0];\n        }\n      }\n    } else if (json && typeof json === \"object\") {\n      if (Array.isArray(json.orders)) {\n        orders = json.orders;\n      }\n      if (Array.isArray(json.data) && json.data.length > 0) {\n        row = json.data[0];\n      }\n    }\n  }\n\n  return { order: orders[0] || null, row };\n}\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst { order, row } = extractInput(sourceItems);\n\nif (!order || !row) {\n  /*return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"MISSING_ORDER_OR_INDICATOR_DATA\",\n      },\n    },\n  ];**/\n  return null;\n}\n\nconst orderSymbol = String(order.symbol || \"\").trim().toUpperCase();\nconst indicatorSymbol = String(row.stock_key || \"\").trim().toUpperCase();\n\nif (orderSymbol !== indicatorSymbol) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"SYMBOL_MISMATCH\",\n        orderSymbol,\n        indicatorSymbol,\n        orderId: order.orderId,\n      },\n    },\n  ];\n}\n\nconst currentPrice = Number(order.price);\nconst filledQty = Number(order.filledQty || 0);\nconst qty = Number(order.quantity || 0);\nconst remainingQty = Math.max(0, qty - filledQty);\n\nif (\n  order.side !== \"B\" ||\n  remainingQty <= 0 ||\n  order.orderStatus === \"FL\" ||\n  order.orderStatus === \"CA\"\n) {\n  return [\n    {\n      json: {\n        action: \"SKIP\",\n        reason: \"ORDER_NOT_MODIFIABLE\",\n        orderId: order.orderId,\n        orderStatus: order.orderStatus,\n        remainingQty,\n      },\n    },\n  ];\n}\n\nconst matchedVnd = normalizeToVnd(row.intraday_matched_price, currentPrice);\nconst vwapVnd = normalizeToVnd(row.intraday_vwap, currentPrice);\nconst ema9Vnd = normalizeToVnd(row.intraday_ema_9, currentPrice);\nconst lowVnd = normalizeToVnd(row.intraday_low, currentPrice);\nconst highVnd = normalizeToVnd(row.intraday_high, currentPrice);\n\nconst pivotS2Vnd = normalizeToVnd(row.pivot_s2 ?? row.s2, currentPrice);\nconst pivotS1Vnd = normalizeToVnd(row.pivot_s1 ?? row.s1, currentPrice);\nconst pivotPointVnd = normalizeToVnd(row.pivot_point ?? row.prev_close, currentPrice);\nconst pivotR1Vnd = normalizeToVnd(row.pivot_r1 ?? row.r1, currentPrice);\nconst pivotR2Vnd = normalizeToVnd(row.pivot_r2 ?? row.r2, currentPrice);\n\nconst pivotLevels = [pivotS2Vnd, pivotS1Vnd, pivotPointVnd, pivotR1Vnd, pivotR2Vnd]\n  .filter((v) => v !== null)\n  .sort((a, b) => a - b);\n\nconst rsi =\n  row.intraday_rsi_7 !== null && row.intraday_rsi_7 !== undefined\n    ? Number(row.intraday_rsi_7)\n    : Number(row.rsi_7 ?? 50);\n\nconst referencePrice = matchedVnd ?? vwapVnd ?? currentPrice;\n\nlet targetPrice = currentPrice;\nlet action = \"HOLD\";\nlet reason = \"NO_ADJUSTMENT_NEEDED\";\n\nif (rsi >= RSI_OVERBOUGHT) {\n  const anchor = vwapVnd ?? pivotR1Vnd ?? pivotPointVnd ?? referencePrice;\n  targetPrice = Math.min(currentPrice, anchor);\n  if (pivotR2Vnd !== null && referencePrice >= pivotR2Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd ?? anchor);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERBOUGHT_PIVOT_PULLBACK\";\n} else if (rsi <= RSI_OVERSOLD) {\n  const supportAnchor = pivotS2Vnd ?? pivotS1Vnd ?? lowVnd ?? referencePrice;\n  targetPrice = supportAnchor * (1 - SAFETY_DISCOUNT);\n  action = \"MODIFY_PRICE\";\n  reason = \"RSI_OVERSOLD_PIVOT_S2_BID\";\n} else if (\n  vwapVnd !== null &&\n  ema9Vnd !== null &&\n  referencePrice >= vwapVnd &&\n  ema9Vnd >= vwapVnd\n) {\n  const momentumAnchor = Math.max(vwapVnd, ema9Vnd, pivotPointVnd ?? 0);\n  targetPrice = Math.min(referencePrice, momentumAnchor);\n  if (pivotR1Vnd !== null && referencePrice >= pivotR1Vnd) {\n    targetPrice = Math.min(targetPrice, pivotR1Vnd);\n  }\n  action = \"MODIFY_PRICE\";\n  reason = \"INTRADAY_MOMENTUM_PIVOT_ANCHOR\";\n} else if (vwapVnd !== null || pivotPointVnd !== null || pivotS1Vnd !== null) {\n  const supportCandidate = pivotS1Vnd ?? pivotPointVnd ?? vwapVnd;\n  const baseAnchor =\n    vwapVnd !== null && pivotPointVnd !== null\n      ? Math.min(vwapVnd, pivotPointVnd)\n      : (vwapVnd ?? supportCandidate);\n  targetPrice = Math.min(referencePrice, baseAnchor);\n  action = \"MODIFY_PRICE\";\n  reason = \"PIVOT_VWAP_REVERSION_ANCHOR\";\n}\n\nconst newPrice = roundHoseTick(targetPrice);\nconst priceDelta = newPrice - currentPrice;\nconst changeRatio = currentPrice > 0 ? Math.abs(priceDelta) / currentPrice : 0;\n\nif (action === \"MODIFY_PRICE\" && (newPrice === currentPrice || changeRatio < MIN_CHANGE_RATIO)) {\n  action = \"HOLD\";\n  reason = \"BELOW_MIN_CHANGE_THRESHOLD\";\n}\n\nconst modifyOrderRequest =\n  action === \"MODIFY_PRICE\"\n    ? {\n        orderId: order.orderId,\n        clientRequestId: order.clientRequestId,\n        symbol: orderSymbol,\n        side: order.side,\n        orderType: order.orderType,\n        quantity: String(remainingQty),\n        price: String(newPrice),\n        reason,\n      }\n    : null;\n\nreturn [\n  {\n    json: {\n      action,\n      reason,\n      symbol: orderSymbol,\n      orderId: order.orderId,\n      pivotSourceTradeDate: row.pivot_source_trade_date ?? null,\n      currentPrice,\n      newPrice,\n      priceDelta,\n      effectiveRsi: rsi,\n      matchedVnd,\n      vwapVnd,\n      ema9Vnd,\n      highVnd,\n      lowVnd,\n      pivotS2Vnd,\n      pivotS1Vnd,\n      pivotPointVnd,\n      pivotR1Vnd,\n      pivotR2Vnd,\n      pivotLevels,\n      modifyOrderRequest,\n    },\n  },\n];"
       },
       "id": "8aec0398-f101-4930-a057-2c86e36740ab",
       "name": "Apply BUY adjust Strategy",
@@ -465,6 +465,33 @@
       "position": [
         3540,
         200
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "71c1c752-08ee-4fd6-8f31-f79a1582bf15",
+      "name": "Split In Batches1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "28"
+      },
+      "id": "c871057b-3cff-4734-b2d7-ba63dff34d9f",
+      "name": "Execute Workflow - Notification2",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        520
       ]
     }
   ],
@@ -713,6 +740,11 @@
             "node": "Set1",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Split In Batches1",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -749,11 +781,19 @@
           }
         ]
       ]
+    },
+    "Split In Batches1": {
+      "main": [
+        []
+      ]
     }
   },
   "active": true,
-  "settings": {},
-  "versionId": "49db3bfe-2b27-489d-af7f-1adbc69144ca",
+  "settings": {
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "d768df52-f372-4817-8537-abc66dcd34be",
   "id": "27",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
