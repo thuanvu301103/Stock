@@ -679,7 +679,7 @@
           ],
           "boolean": [
             {
-              "value1": "={{ $json.query.type === undefined }}",
+              "value1": "={{ $json.query === undefined }}",
               "value2": "={{ true }}"
             }
           ]
@@ -1235,7 +1235,7 @@
     "saveExecutionProgress": true,
     "saveManualExecutions": true
   },
-  "versionId": "b747f4e6-1f09-430c-b5fd-4614d9ebb3d6",
+  "versionId": "e502f798-027f-49a2-9833-6e93be8e4ce8",
   "id": "22",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"

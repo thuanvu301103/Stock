@@ -101,7 +101,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const validStatuses = ['PD', 'WA', 'RS', 'SD', 'QU', 'WM'];\n\nreturn $input.all().flatMap(({ json }) => {\n\n  return validStatuses.map(status => ({\n      json: {\n        orderStatus: status,\n        accessToken: json.accessToken,\n      },\n    }));\n});"
+        "jsCode": "const validStatuses = ['PD', 'WA', 'RS', 'SD', 'QU', 'WM', 'IAV', 'SOI', 'PAS', 'CPL', 'RQ'];\n\nreturn $input.all().flatMap(({ json }) => {\n\n  return validStatuses.map(status => ({\n      json: {\n        orderStatus: status,\n        accessToken: json.accessToken,\n      },\n    }));\n});"
       },
       "id": "9cf1939b-23bc-42c0-bc0f-41002a95ad97",
       "name": "Set Order Status List",
@@ -247,7 +247,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date < latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
+        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date <= latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
         "options": {}
       },
       "id": "3b65d72e-2d31-4e09-a263-c1cd5b3a9a83",
@@ -344,7 +344,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/x-www-form-urlencoded",
-        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date < latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
+        "body": "=WITH\n    {{ $json.symbolsLiteral }} AS symbols,\n    (\n        SELECT max(date_key)\n        FROM n8n_olap.v_potential_buy_stock\n        WHERE has(symbols, stock_key)\n    ) AS latest_buy_date,\n    latest_market AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, timestamp, open, high, low,\n                    matched_price, volume, trading_value\n                ),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_market_data\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_technical AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(trade_date, timestamp, vwap, ema_9, rsi_7),\n                tuple(trade_date, timestamp, updated_at)\n            ) AS data\n        FROM n8n_olap.fact_intraday_technical_indicators\n        WHERE has(symbols, symbol)\n        GROUP BY symbol\n    ),\n    latest_pivot AS (\n        SELECT\n            symbol,\n            argMax(\n                tuple(\n                    trade_date, pivot_point, pivot_s1, pivot_s2,\n                    pivot_r1, pivot_r2\n                ),\n                trade_date\n            ) AS data\n        FROM n8n_olap.v_pivot_points\n        WHERE has(symbols, symbol)\n          AND trade_date <= latest_buy_date\n        GROUP BY symbol\n    )\nSELECT\n    pb.*,\n    tupleElement(m.data, 1) AS intraday_trade_date,\n    tupleElement(m.data, 2) AS market_timestamp,\n    tupleElement(m.data, 3) AS intraday_open,\n    tupleElement(m.data, 4) AS intraday_high,\n    tupleElement(m.data, 5) AS intraday_low,\n    tupleElement(m.data, 6) AS intraday_matched_price,\n    tupleElement(m.data, 7) AS intraday_volume,\n    tupleElement(m.data, 8) AS intraday_trading_value,\n    tupleElement(t.data, 1) AS technical_trade_date,\n    tupleElement(t.data, 2) AS technical_timestamp,\n    tupleElement(t.data, 3) AS intraday_vwap,\n    tupleElement(t.data, 4) AS intraday_ema_9,\n    tupleElement(t.data, 5) AS intraday_rsi_7,\n    tupleElement(p.data, 1) AS pivot_source_trade_date,\n    tupleElement(p.data, 2) AS pivot_point,\n    tupleElement(p.data, 3) AS pivot_s1,\n    tupleElement(p.data, 4) AS pivot_s2,\n    tupleElement(p.data, 5) AS pivot_r1,\n    tupleElement(p.data, 6) AS pivot_r2\nFROM n8n_olap.v_potential_buy_stock AS pb\nLEFT JOIN latest_market AS m ON m.symbol = pb.stock_key\nLEFT JOIN latest_technical AS t ON t.symbol = pb.stock_key\nLEFT JOIN latest_pivot AS p ON p.symbol = pb.stock_key\nWHERE pb.date_key = latest_buy_date\n  AND has(symbols, pb.stock_key)\nORDER BY pb.expected_return_t2_n20 DESC, pb.stock_key\nFORMAT JSON;",
         "options": {}
       },
       "id": "6169d15c-96dc-4c99-8fc9-74d35596fc3c",
@@ -451,7 +451,7 @@
       "typeVersion": 2,
       "position": [
         3340,
-        200
+        120
       ]
     },
     {
@@ -464,7 +464,7 @@
       "typeVersion": 1,
       "position": [
         3540,
-        200
+        120
       ]
     },
     {
@@ -483,15 +483,68 @@
     },
     {
       "parameters": {
+        "jsCode": "// n8n Code node (Run Once for All Items): build HTTP request body after Split In Batches (batch size = 1).\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst outputItems = [];\n\nfor (const item of sourceItems) {\n  const json = item?.json ?? {};\n  const payload = json.modifyOrderRequest ?? json;\n\n  if (json.action && json.action !== \"MODIFY_PRICE\") {\n    continue;\n  }\n\n  if (!payload || !payload.orderId || !payload.symbol) {\n    continue;\n  }\n\n  const body = {\n    type: \"modify\",\n    orders: [\n      {\n        orderId: String(payload.orderId),\n        symbol: String(payload.symbol).trim().toUpperCase(),\n        quantity: Number(payload.quantity ?? 1),\n        price: String(payload.price),\n        side: String(payload.side ?? \"B\").trim().toUpperCase(),\n      },\n    ],\n  };\n\n  outputItems.push({\n    json: {\n      action: json.action ?? \"MODIFY_PRICE\",\n      reason: json.reason ?? payload.reason ?? null,\n      orderId: String(payload.orderId),\n      body,\n    },\n  });\n}\n\nreturn outputItems;"
+      },
+      "id": "99bfb5f0-5ee8-4648-ba9f-49b7c7aaf0e5",
+      "name": "Transform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3180,
+        520
+      ]
+    },
+    {
+      "parameters": {
         "workflowId": "28"
       },
       "id": "c871057b-3cff-4734-b2d7-ba63dff34d9f",
-      "name": "Execute Workflow - Notification2",
+      "name": "Execute Workflow - SSI Trade Order",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1,
       "position": [
-        3360,
+        3420,
         520
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "743b828b-3c4e-48f7-a3ea-35a08d2f279a",
+      "name": "Split In Batches2",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        3340,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node (Run Once for All Items): build HTTP request body for SELL orders after Split In Batches.\n\nconst sourceItems = typeof $input !== \"undefined\" ? $input.all() : items;\nconst outputItems = [];\n\nfor (const item of sourceItems) {\n  const json = item?.json ?? {};\n  const action = String(json.action ?? \"\").trim().toUpperCase();\n\n  let requestType = null;\n  let payload = null;\n\n  if (action === \"CREATE_SELL_ORDER\" && json.createOrderRequest) {\n    requestType = \"place\";\n    payload = json.createOrderRequest;\n  } else if (action === \"MODIFY_SELL_ORDER\" && json.modifyOrderRequest) {\n    requestType = \"modify\";\n    payload = json.modifyOrderRequest;\n  } else if (!action && json.orderId && json.symbol) {\n    requestType = \"modify\";\n    payload = json;\n  } else if (!action && json.symbol && json.price && json.quantity) {\n    requestType = \"place\";\n    payload = json;\n  } else {\n    continue;\n  }\n\n  const symbol = String(payload.symbol || \"\").trim().toUpperCase();\n  const quantity = Number(payload.quantity);\n  const price = payload.price !== undefined && payload.price !== null ? String(payload.price).trim() : \"\";\n  const side = String(payload.side ?? \"S\").trim().toUpperCase();\n\n  if (!symbol || !Number.isFinite(quantity) || quantity <= 0 || !price) {\n    continue;\n  }\n\n  const orderEntry =\n    requestType === \"modify\"\n      ? {\n          orderId: String(payload.orderId ?? json.orderId ?? \"\").trim(),\n          symbol,\n          quantity,\n          price,\n          side,\n        }\n      : {\n          symbol,\n          quantity,\n          price,\n          side,\n        };\n\n  if (requestType === \"modify\" && !orderEntry.orderId) {\n    continue;\n  }\n\n  outputItems.push({\n    json: {\n      action: action || (requestType === \"place\" ? \"CREATE_SELL_ORDER\" : \"MODIFY_SELL_ORDER\"),\n      requestType,\n      reason: json.reason ?? payload.reason ?? null,\n      accountNo: json.accountNo ?? payload.accountNo ?? null,\n      orderId: requestType === \"modify\" ? orderEntry.orderId : null,\n      body: {\n        type: requestType,\n        orders: [orderEntry],\n      },\n    },\n  });\n}\n\nreturn outputItems;"
+      },
+      "id": "33e16575-9132-4294-bbee-d032be51c2e9",
+      "name": "Transform1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        3540,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "28"
+      },
+      "id": "54a1f4bb-bf3c-46f3-a697-a6dce325c7bb",
+      "name": "Execute Workflow - SSI Trade Order1",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        3740,
+        320
       ]
     }
   ],
@@ -767,6 +820,11 @@
             "node": "Set2",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Split In Batches2",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -784,7 +842,68 @@
     },
     "Split In Batches1": {
       "main": [
-        []
+        [
+          {
+            "node": "Transform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - SSI Trade Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - SSI Trade Order": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches2": {
+      "main": [
+        [
+          {
+            "node": "Transform1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform1": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow - SSI Trade Order1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Workflow - SSI Trade Order1": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches2",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
@@ -793,7 +912,7 @@
     "saveManualExecutions": true,
     "callerPolicy": "workflowsFromSameOwner"
   },
-  "versionId": "d768df52-f372-4817-8537-abc66dcd34be",
+  "versionId": "fba6290d-0088-4e6c-b363-fcce99ab4880",
   "id": "27",
   "meta": {
     "instanceId": "bc6b2e4416f31e571edef306d7bc64dcd81d5f1d983358ed1c5b622a577e43e1"
